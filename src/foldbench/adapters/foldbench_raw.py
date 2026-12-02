@@ -53,7 +53,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Callable, Mapping, Sequence
 
-from ..common import AdapterError
+from ..common import AdapterError, parse_finite
 from ..data import FrozenBundle
 
 DOCKQ_THRESHOLD = 0.23
@@ -132,18 +132,7 @@ def load_family_rows(
     return bundle.csv_rows(name)
 
 
-def _parse_float(value: str, name: str) -> float:
-    """Parse a metric, rejecting blanks and non-finite junk with a clear error."""
-    text = value.strip() if value else ""
-    if not text:
-        raise AdapterError(f"empty numeric field {name!r}")
-    try:
-        number = float(text)
-    except ValueError:
-        raise AdapterError(f"non-numeric value {value!r} in field {name!r}") from None
-    if number != number or number in (float("inf"), float("-inf")):
-        raise AdapterError(f"non-finite value {value!r} in field {name!r}")
-    return number
+_parse_float = parse_finite  # shared numeric parsing (common.parse_finite)
 
 
 def _best_by(
@@ -190,6 +179,22 @@ def _best_by(
     return out
 
 
+def family_keys(
+    bundle: FrozenBundle,
+    family: str,
+    model_dir: str,
+    raw_dir: str = RAW_DIR_DEFAULT,
+) -> set[tuple]:
+    """Unit keys (interfaces or monomer PDBs) present in a family file."""
+    rows = load_family_rows(bundle, family, model_dir, raw_dir)
+    key = (
+        (lambda r: (r["pdb_id"],) + _partner_columns(r))
+        if family in INTERFACE_FAMILIES
+        else (lambda r: (r["pdb_id"],))
+    )
+    return {key(r) for r in rows}
+
+
 def summarize_family(
     bundle: FrozenBundle,
     family: str,
@@ -197,12 +202,18 @@ def summarize_family(
     ranker: str = "rank",
     count_missing_as_failure: bool = True,
     raw_dir: str = RAW_DIR_DEFAULT,
-) -> RawSummary:
-    """Rescore one family under the explicit convention.
+    only_keys: set[tuple] | None = None,
+    successes: bool = False,
+    denominator: bool = False,
+) -> RawSummary | int:
+    """Rescore one family, or return just successes/denominator counts.
 
-    ``count_missing_as_failure=True`` counts interfaces with no scored
-    prediction as failures (denominator keeps them); upstream drops them
-    instead, which is the main documented divergence (their issue #23).
+    ``only_keys`` restricts the analysis to the given unit keys (the
+    cross-model common set for comparison reports).  With ``successes`` or
+    ``denominator`` set, the raw integer is returned instead of RawSummary:
+    successes counts passing units under the same missing-as-failure rule,
+    denominator is the comparison denominator (scored units plus missing
+    units when ``count_missing_as_failure``).
     """
     rows = load_family_rows(bundle, family, model_dir, raw_dir)
     key = (
@@ -210,11 +221,33 @@ def summarize_family(
         if family in INTERFACE_FAMILIES
         else (lambda r: (r["pdb_id"],))
     )
+    if only_keys is not None:
+        rows = [r for r in rows if key(r) in only_keys]
     spec = spec_for(family)
     metric = spec["metric"]
     best = _best_by(rows, key, metric, ranker)
     scored = [r for r in best if r is not None]
     missing = len(best) - len(scored)
+    if successes or denominator:
+        if successes:
+            # Missing units count toward the denominator as failures (when
+            # count_missing_as_failure); they are never successes.
+            if family == "interface_protein_ligand":
+                return sum(
+                    1 for r in scored
+                    if _parse_float(r["rmsd"], "rmsd") < GOOD_RMSD
+                    and r.get("lddt-pli", "") != ""
+                    and _parse_float(r["lddt-pli"], "lddt-pli") > LDDT_PLI_THRESHOLD
+                )
+            if family in INTERFACE_FAMILIES:
+                return sum(
+                    1 for r in scored
+                    if _parse_float(r[metric], metric) >= DOCKQ_THRESHOLD
+                )
+            raise AdapterError(
+                f"successes not defined for monomer family {family!r}"
+            )
+        return len(scored) + (missing if count_missing_as_failure else 0)
     if family == "interface_protein_ligand":
         ok = sum(
             1 for r in scored

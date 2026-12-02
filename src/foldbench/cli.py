@@ -16,6 +16,10 @@ foldbench foldbench-raw <pkg-dir> [--model-dir Protenix-v1] [--ranker rank]
 foldbench runs-n-poses <pkg-dir> [--csv Protenix-v1.csv]
     Summarize per-pose protein-ligand metrics and report how much the headline
     moves across pose-selection rules (rank / oracle / first).
+foldbench compare <pkg-dir> [--rnp-csv ...] [--fbr-family ...]
+    Build the three-block convention-comparison report (selection /
+    denominator / external-with-status). No leaderboard: every rate carries
+    successes and denominator, and no winner is declared.
 foldbench manifest <dir> <file>...
     Write a manifest.json pinning the listed files.
 """
@@ -349,6 +353,132 @@ def cmd_runs_n_poses(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_compare(args: argparse.Namespace) -> int:
+    """Build the three-block convention-comparison report (no leaderboard)."""
+    from .adapters import foldbench_raw as fbr
+    from .adapters import runs_n_poses as rnp
+    from .compare import (
+        NOT_COMPARABLE,
+        Rate,
+        build_report,
+        cross_model_block,
+        denominator_block,
+        external_block,
+        render_html,
+        selection_block,
+    )
+
+    blocks: list[dict] = []
+    bundle = FrozenBundle.open(args.bundle, manifest=args.manifest)
+
+    if args.rnp_csv:
+        # Block 1: pose-selection sensitivity over the same frozen poses.
+        full = {
+            rule: rnp.summarize(bundle, args.rnp_csv, rule)
+            for rule in ("rank", "min_rmsd", "first")
+        }
+        rates = []
+        for rule, label in [
+            ("rank", "rank (highest ranking_score)"),
+            ("min_rmsd", "in-package oracle (min RMSD)"),
+            ("first", "first valid row in file order"),
+        ]:
+            s = full[rule]
+            rates.append({
+                "label": label,
+                "rate": Rate(
+                    rnp.summarize(bundle, args.rnp_csv, rule, successes=True),
+                    rnp.summarize(bundle, args.rnp_csv, rule, denominator=True),
+                    label, coverage=s.scored, units=s.poses,
+                ),
+            })
+        blocks.append(selection_block(rates))
+
+        if args.rnp_csv2:
+            # Cross-model block over the common pose key set.
+            common = (
+                rnp.pose_keys(bundle, args.rnp_csv)
+                & rnp.pose_keys(bundle, args.rnp_csv2)
+            )
+            per_model = {}
+            for model, csv_name in [
+                (args.rnp_label1 or args.rnp_csv, args.rnp_csv),
+                (args.rnp_label2 or args.rnp_csv2, args.rnp_csv2),
+            ]:
+                s = rnp.summarize(bundle, csv_name, "rank", only_keys=common)
+                per_model[model] = Rate(
+                    rnp.summarize(bundle, csv_name, "rank",
+                                  only_keys=common, successes=True),
+                    rnp.summarize(bundle, csv_name, "rank",
+                                  only_keys=common, denominator=True),
+                    "rank over common pose set",
+                    coverage=s.scored, units=s.poses,
+                )
+            blocks.append(cross_model_block(
+                list(per_model), per_model, len(common), "poses",
+            ))
+
+    if args.fbr_family:
+        # Block 2: missing-unit treatment over the same interfaces.
+        family, model_dir = args.fbr_family, args.fbr_model_dir
+        rates = []
+        for keep, label in [
+            (False, "missing units excluded (upstream dropna semantics)"),
+            (True, "missing units counted as failures"),
+        ]:
+            succ = fbr.summarize_family(bundle, family, model_dir,
+                                        count_missing_as_failure=keep,
+                                        successes=True)
+            denom = fbr.summarize_family(bundle, family, model_dir,
+                                         count_missing_as_failure=keep,
+                                         denominator=True)
+            full = fbr.summarize_family(bundle, family, model_dir,
+                                        count_missing_as_failure=keep)
+            rates.append({
+                "label": label,
+                "rate": Rate(succ, denom, label,
+                             coverage=full.scored, units=full.interfaces),
+            })
+        blocks.append(denominator_block(rates))
+
+    if args.ext_readme:
+        # Block 3: external published numbers with comparability status.
+        entries = [{
+            "source": "FoldBench README leaderboard (Protenix row, "
+                      "'targets released after 2023-01')",
+            "value": args.ext_readme,
+            "unit": "percent",
+            "status": NOT_COMPARABLE,
+            "detail": "Upstream cohort definition, clustering denominator and "
+                      "evaluation-run version are not reconstructable from "
+                      "the frozen package; the foldbench-vs-README gap is "
+                      "unattributed (see artifacts/foldbench/"
+                      "m3-raw-layer-20261202/AUDIT.md).",
+        }]
+        blocks.append(external_block(entries))
+
+    if not blocks:
+        raise ValueError(
+            "nothing to compare: pass --rnp-csv and/or --fbr-family"
+        )
+
+    report = build_report(blocks)
+    text = json.dumps(report, indent=2, allow_nan=False)
+    if args.json:
+        Path(args.json).write_text(text, encoding="utf-8")
+        print(f"wrote {args.json}")
+    else:
+        print(text)
+    if args.html:
+        Path(args.html).write_text(render_html(report), encoding="utf-8")
+        print(f"wrote {args.html}")
+    print(
+        "blocks: " + ", ".join(b["kind"] for b in blocks)
+        + " — no winner is declared anywhere in this report"
+    )
+    return 0
+
+
 def cmd_manifest(args: argparse.Namespace) -> int:
     files = write_manifest(args.dir, args.files)
     print(json.dumps(files, indent=2, sort_keys=True))
@@ -510,6 +640,30 @@ def main(argv: Sequence[str] | None = None) -> int:
                        help="per-pose CSV to rescore (default Protenix-v1.csv)")
     p_rnp.add_argument("--json", type=Path, help="output JSON path")
     p_rnp.set_defaults(fn=cmd_runs_n_poses)
+
+    p_cmp = sub.add_parser(
+        "compare",
+        help="build the three-block convention-comparison report (no leaderboard)",
+    )
+    p_cmp.add_argument("bundle", type=Path, help="extracted package directory")
+    p_cmp.add_argument("--manifest", default="manifest.json",
+                       help="manifest file name inside the bundle (default manifest.json)")
+    p_cmp.add_argument("--rnp-csv", default=None,
+                       help="runs-n-poses CSV for the selection-sensitivity block")
+    p_cmp.add_argument("--rnp-csv2", default=None,
+                       help="second model's CSV for the cross-model common-set block")
+    p_cmp.add_argument("--rnp-label1", default=None, help="label for --rnp-csv")
+    p_cmp.add_argument("--rnp-label2", default=None, help="label for --rnp-csv2")
+    p_cmp.add_argument("--fbr-family", default=None,
+                       help="FoldBench raw family for the denominator block")
+    p_cmp.add_argument("--fbr-model-dir", default="Protenix-v1",
+                       help="model directory for --fbr-family (default Protenix-v1)")
+    p_cmp.add_argument("--ext-readme", type=float, default=None,
+                       help="external published value (percent) to list in the "
+                            "external block with a comparability status")
+    p_cmp.add_argument("--json", type=Path, help="output JSON path")
+    p_cmp.add_argument("--html", type=Path, help="output self-contained HTML path")
+    p_cmp.set_defaults(fn=cmd_compare)
 
     args = parser.parse_args(argv)
     try:

@@ -208,3 +208,31 @@ def test_exact_file_matching_no_prefix_confusion(tmp_path):
     # the DNA family needs interface_protein_dna_dockqv2.csv: absent -> skipped
     assert "interface_protein_dna" not in out["families"]
     assert out["families"] == {}
+
+
+def test_successes_fastpath_matches_full_path(bundle):
+    # regression: successes must never include missing units (they are
+    # denominator failures under count_missing_as_failure, not successes)
+    for keep in (True, False):
+        s = fbr.summarize_family(
+            bundle, "interface_protein_ligand", "Protenix-v1",
+            count_missing_as_failure=keep,
+        )
+        succ = fbr.summarize_family(
+            bundle, "interface_protein_ligand", "Protenix-v1",
+            count_missing_as_failure=keep, successes=True,
+        )
+        denom = fbr.summarize_family(
+            bundle, "interface_protein_ligand", "Protenix-v1",
+            count_missing_as_failure=keep, denominator=True,
+        )
+        assert succ + (denom - succ) == denom  # trivially true, but pins types
+        expected_rate = 100.0 * succ / denom if denom else None
+        assert s.success_rate == pytest.approx(expected_rate)
+    # concrete numbers: 1 passing scored interface, 1 missing, drop-missing denom
+    assert fbr.summarize_family(
+        bundle, "interface_protein_ligand", "Protenix-v1", successes=True,
+    ) == 1
+    assert fbr.summarize_family(
+        bundle, "interface_protein_ligand", "Protenix-v1", denominator=True,
+    ) == 2

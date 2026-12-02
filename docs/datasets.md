@@ -211,3 +211,34 @@ PXMeter-style results package or an in-scope structure-scoring track exists.
 3. Add synthetic tests plus (where reference numbers exist) a frozen-cohort
    regression with a `1e-12` tolerance.
 4. Document the fields and their provenance in `docs/conventions.md` and here.
+
+## Convention-comparison reports (`foldbench compare`)
+
+`foldbench compare` builds a report from the same frozen bundles without
+ever producing a leaderboard. Its three blocks are separated by convention
+kind and never merged:
+
+- **selection** — same frozen units under different selection rules (e.g.
+  runs-n-poses rank vs in-package oracle vs first valid row). The block
+  states that the spread measures selection sensitivity, not model quality.
+- **denominator** — same selection with missing units counted as failures
+  vs excluded; coverage (units with a valid metric) is attached to every
+  rate.
+- **external** — numbers published outside the frozen package, each with a
+  closed-vocabulary status: `reconciled` (matched against a published
+  artifact), `partially_comparable` (same family, documented convention
+  difference), or `not_comparable` (upstream cohort/pipeline not
+  reconstructable — currently the FoldBench README row, per
+  `artifacts/foldbench/m3-raw-layer-20261202/AUDIT.md`).
+
+Cross-model comparisons are computed only over the common unit key set and
+state its size; no winner is declared anywhere in the output, and golden
+fixture tests pin these invariants.
+
+```bash
+foldbench compare <pkg-dir> \
+    --rnp-csv Protenix-v1.csv --rnp-csv2 Protenix-v0_5_0.csv \
+    --rnp-label1 Protenix-v1 --rnp-label2 Protenix-v0.5.0 \
+    --fbr-family interface_protein_protein --ext-readme 68.18 \
+    --json report.json --html report.html
+```

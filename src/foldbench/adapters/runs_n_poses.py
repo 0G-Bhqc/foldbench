@@ -77,12 +77,37 @@ def _select(rows: Sequence[Mapping[str, str]], rule: str) -> Mapping[str, str]:
     raise AdapterError(f"unknown selection rule {rule!r}")
 
 
+def pose_keys(
+    bundle: FrozenBundle,
+    csv_name: str,
+) -> set[tuple]:
+    """Pose keys (target, ligand instance) present in a per-pose CSV."""
+    rows = load_rows(bundle, csv_name)
+    return {(r["target"], r["ligand_instance_chain"]) for r in rows}
+
+
 def summarize(
     bundle: FrozenBundle,
     csv_name: str,
     rule: str = "rank",
-) -> PoseSummary:
+    only_keys: set[tuple] | None = None,
+    successes: bool = False,
+    denominator: bool = False,
+) -> PoseSummary | int:
+    """Summarize per-pose metrics, or return successes/denominator counts.
+
+    ``only_keys`` restricts the analysis to the given pose keys (the
+    cross-model common set for comparison reports).  With ``successes`` or
+    ``denominator`` set, a raw integer is returned instead of PoseSummary;
+    poses with no valid RMSD are excluded from both (reported via
+    ``missing`` in the full summary).
+    """
     rows = load_rows(bundle, csv_name)
+    if only_keys is not None:
+        rows = [
+            r for r in rows
+            if (r["target"], r["ligand_instance_chain"]) in only_keys
+        ]
     poses: defaultdict[tuple, list[Mapping[str, str]]] = defaultdict(list)
     for row in rows:
         poses[(row["target"], row["ligand_instance_chain"])].append(row)
@@ -104,6 +129,10 @@ def summarize(
                 "blank ranking_score in a scored pose row; cannot pick a best pose"
             )
         scored_rows.append(_select(valid, rule))
+    if successes:
+        return sum(1 for r in scored_rows if float(r["rmsd"]) < GOOD_RMSD)
+    if denominator:
+        return len(scored_rows)
     if not scored_rows:
         return PoseSummary(len(poses), 0, 0.0, missing, None)
     ok = sum(

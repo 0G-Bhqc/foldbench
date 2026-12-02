@@ -41,6 +41,8 @@ foldbench foldbench-raw <pkg-dir> --model-dir Protenix-v1 --json out.json
     # rescore the external FoldBench raw per-prediction CSVs
 foldbench runs-n-poses <pkg-dir> --csv Protenix-v1.csv
     # per-pose protein-ligand metrics across pose-selection rules
+foldbench compare <pkg-dir> [--rnp-csv ...] [--fbr-family ...]
+    # three-block convention-comparison report (no leaderboard)
 foldbench manifest <dir> <file...>            # pin files with SHA-256
 ```
 
@@ -93,6 +95,17 @@ reference numbers are.
   prediction PDBs for PoseBusters); a structure-level adapter would need
   PoseBusters reference data + RDKit and is tracked upstream in chai-lab#280
   — deferred.
+- **M4 (v0.4.0)**: `foldbench compare` — a three-block convention-comparison
+  report, not a leaderboard. Every rate carries successes and an explicit
+  denominator; the blocks never merge: (1) *selection* — same units under
+  different pose/interface selection rules, with the spread labeled as
+  selection sensitivity; (2) *denominator* — same selection with missing
+  units counted as failures vs excluded, coverage reported next to every
+  rate; (3) *external* — published outside numbers, each tagged
+  `reconciled` / `partially_comparable` / `not_comparable` and never
+  merged with foldbench's own rates. Cross-model comparisons run only over
+  the common unit key set (stated size) and declare no winner. JSON +
+  self-contained HTML; golden-fixture tests pin the no-winner invariants.
 - M2 note: Protenix has no affinity head (structure metrics only), so the
   original "Protenix affinity adapter" plan was replaced by this track.
 

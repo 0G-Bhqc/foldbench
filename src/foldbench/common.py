@@ -45,3 +45,18 @@ def require_unique_ids(records: Sequence[Record]) -> None:
         if record.id in seen:
             raise AdapterError(f"duplicate record id: {record.id}")
         seen[record.id] = record
+
+
+def parse_finite(value: str | None, name: str) -> float:
+    """Parse a numeric field, rejecting blanks and non-finite junk with a
+    clear error.  Shared currency for every adapter's metric columns."""
+    text = value.strip() if value else ""
+    if not text:
+        raise AdapterError(f"empty numeric field {name!r}")
+    try:
+        number = float(text)
+    except ValueError:
+        raise AdapterError(f"non-numeric value {value!r} in field {name!r}") from None
+    if number != number or number in (float("inf"), float("-inf")):
+        raise AdapterError(f"non-finite value {value!r} in field {name!r}")
+    return number
