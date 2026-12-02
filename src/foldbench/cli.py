@@ -9,6 +9,13 @@ foldbench report <bundle-dir> [--identity <audit.json>] [--json <out>] [--html <
 foldbench pxm <pkg-dir> [--track rmsd|dockq|lddt|all]
     Rescore one frozen PXMeter structure track, or every complete track present,
     and reconcile each published summary row (default: rmsd).
+foldbench foldbench-raw <pkg-dir> [--model-dir Protenix-v1] [--ranker rank]
+    Rescore the external FoldBench raw per-prediction CSVs under an explicit
+    convention (the package publishes no summary rows; see the adapter
+    docstring for the attribution note).
+foldbench runs-n-poses <pkg-dir> [--csv Protenix-v1.csv]
+    Summarize per-pose protein-ligand metrics and report how much the headline
+    moves across pose-selection rules (rank / oracle / first).
 foldbench manifest <dir> <file>...
     Write a manifest.json pinning the listed files.
 """
@@ -282,6 +289,66 @@ def cmd_pxm(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_foldbench_raw(args: argparse.Namespace) -> int:
+    """Rescore the external FoldBench raw per-prediction CSVs."""
+    from .adapters import foldbench_raw as fbr
+
+    bundle = FrozenBundle.open(args.bundle, manifest=args.manifest)
+    payload: dict = {
+        "foldbench_version": __version__,
+        "adapter": "foldbench-raw",
+        "model_dir": args.model_dir,
+        "ranker": args.ranker,
+        "bundle": {k: v for k, v in sorted(bundle.files.items())},
+        "summary": fbr.summarize_model(bundle, args.model_dir, args.ranker),
+    }
+    text = json.dumps(payload, indent=2, allow_nan=False)
+    if args.json:
+        Path(args.json).write_text(text, encoding="utf-8")
+        print(f"wrote {args.json}")
+    else:
+        print(text)
+    fam = payload["summary"]["families"]
+    parts = []
+    for name, row in fam.items():
+        if row["success_rate"] is not None:
+            parts.append(f"{name}={row['success_rate']:.2f}% ({row['scored']}/{row['interfaces']})")
+        else:
+            parts.append(f"{name}: mean {row['metric']}={row['mean_metric']:.4f} (n={row['interfaces']})")
+    print("; ".join(parts))
+    return 0
+
+
+def cmd_runs_n_poses(args: argparse.Namespace) -> int:
+    """Summarize per-pose runs-n-poses metrics with selection sensitivity."""
+    from .adapters import runs_n_poses as rnp
+
+    bundle = FrozenBundle.open(args.bundle, manifest=args.manifest)
+    spread = rnp.summarize_selection_spread(bundle, args.csv)
+    payload: dict = {
+        "foldbench_version": __version__,
+        "adapter": "runs-n-poses",
+        "csv": args.csv,
+        "bundle": {k: v for k, v in sorted(bundle.files.items())},
+        "selection_spread": spread,
+    }
+    text = json.dumps(payload, indent=2, allow_nan=False)
+    if args.json:
+        Path(args.json).write_text(text, encoding="utf-8")
+        print(f"wrote {args.json}")
+    else:
+        print(text)
+    r = spread["rules"]
+    print(
+        f"pose SR: rank={r['rank']['success_rate']:.2f}% "
+        f"oracle(min_rmsd)={r['min_rmsd']['success_rate']:.2f}% "
+        f"first={r['first']['success_rate']:.2f}% "
+        f"(n={r['rank']['scored']}); rank-to-oracle gap "
+        f"{spread['rank_to_oracle_gap']:.2f} pp"
+    )
+    return 0
+
+
 def cmd_manifest(args: argparse.Namespace) -> int:
     files = write_manifest(args.dir, args.files)
     print(json.dumps(files, indent=2, sort_keys=True))
@@ -415,6 +482,34 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_pxm.add_argument("--rankers", nargs="*", help="restrict to these rankers (default all)")
     p_pxm.add_argument("--json", type=Path, help="output JSON path")
     p_pxm.set_defaults(fn=cmd_pxm)
+
+    p_fbr = sub.add_parser(
+        "foldbench-raw",
+        help="rescore the external FoldBench raw per-prediction CSVs",
+    )
+    p_fbr.add_argument("bundle", type=Path, help="extracted package directory")
+    p_fbr.add_argument("--manifest", default="manifest.json",
+                       help="manifest file name inside the bundle (default manifest.json)")
+    p_fbr.add_argument("--model-dir", default="Protenix-v1",
+                       help="model directory under raw/ to rescore (default Protenix-v1)")
+    p_fbr.add_argument("--ranker", choices=["rank", "best_max", "best_min"],
+                       default="rank",
+                       help="best-row selection: rank = highest ranking_score "
+                            "(default), best_max/best_min = metric optimum")
+    p_fbr.add_argument("--json", type=Path, help="output JSON path")
+    p_fbr.set_defaults(fn=cmd_foldbench_raw)
+
+    p_rnp = sub.add_parser(
+        "runs-n-poses",
+        help="summarize runs-n-poses per-pose metrics with pose-selection sensitivity",
+    )
+    p_rnp.add_argument("bundle", type=Path, help="extracted package directory")
+    p_rnp.add_argument("--manifest", default="manifest.json",
+                       help="manifest file name inside the bundle (default manifest.json)")
+    p_rnp.add_argument("--csv", default="Protenix-v1.csv",
+                       help="per-pose CSV to rescore (default Protenix-v1.csv)")
+    p_rnp.add_argument("--json", type=Path, help="output JSON path")
+    p_rnp.set_defaults(fn=cmd_runs_n_poses)
 
     args = parser.parse_args(argv)
     try:

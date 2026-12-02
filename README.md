@@ -37,6 +37,10 @@ foldbench report <bundle-dir> \
     --json report.json --html report.html     # rescore + stability + report
 foldbench pxm <pkg-dir> --track all --json report.json
     # rescore PXMeter structure tracks: rmsd (default), dockq, lddt, or all
+foldbench foldbench-raw <pkg-dir> --model-dir Protenix-v1 --json out.json
+    # rescore the external FoldBench raw per-prediction CSVs
+foldbench runs-n-poses <pkg-dir> --csv Protenix-v1.csv
+    # per-pose protein-ligand metrics across pose-selection rules
 foldbench manifest <dir> <file...>            # pin files with SHA-256
 ```
 
@@ -69,8 +73,22 @@ reference numbers are.
   champion stays first under only 39% of other rankers on average, and
   geometric accuracy vs PoseBusters validity rank models almost independently
   (Kendall τ 0.41). Two further downloads are raw-only and not
-  `pxm`-compatible. Remaining: a Chai adapter and a raw-data layer for the two
-  raw-only packages.
+  `pxm`-compatible.
+- **M3 (v0.3.0)**: raw-data layers for both raw-only packages —
+  `artifacts/foldbench/m3-raw-layer-20261202/`. `foldbench foldbench-raw`
+  rescores the external FoldBench benchmark's per-prediction CSVs (9 families,
+  2 Protenix versions) under an explicit convention: no summary rows exist in
+  the package, and the independent numbers sit 7–13 pp above the upstream
+  README leaderboard because the upstream pipeline drops failed/missing
+  predictions from the denominator (their issue #23) and its "released after
+  2023-01" cohort is not reconstructable from the package — foldbench reports
+  the delta and the attribution, not a reproduction claim. `foldbench
+  runs-n-poses` summarizes per-pose protein-ligand metrics and exposes
+  pose-selection sensitivity: the rank-best headline trails the oracle
+  (min-RMSD) selection by ~10 pp on both packages. Chai: no published
+  results-level package exists (only 427 raw prediction PDBs for PoseBusters);
+  a structure-level adapter would need PoseBusters reference data + RDKit and
+  is tracked upstream in chai-lab#280 — deferred.
 - M2 note: Protenix has no affinity head (structure metrics only), so the
   original "Protenix affinity adapter" plan was replaced by this track.
 

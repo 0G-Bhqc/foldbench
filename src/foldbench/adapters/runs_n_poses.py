@@ -1,0 +1,114 @@
+"""runs-n-poses raw adapter: per-pose protein-ligand metrics, pose-selection sensitivity.
+
+Consumes the per-pose CSVs from Protenix's ``runs-n-poses.tar.gz`` (one file
+per model, ~108k rows each: one row per (target, seed, sample, ligand
+instance)).  Like the external FoldBench package, it publishes **no summary
+numbers**; foldbench reports its own explicit-convention summaries and — the
+point of this track — how much the headline moves with the pose-selection
+rule, which the raw data makes directly measurable:
+
+- Pose = ``(target, ligand_instance_chain)``; one row per ligand instance.
+- Selection rules reported side by side: ``rank`` (highest ranking_score),
+  ``min_rmsd`` (oracle best pose), ``first`` (first row = a fixed-seed/
+  fixed-sample convention).
+- Pose success: RMSD < 2.0 Å.
+
+The rank-to-oracle gap quantifies how many "successes" exist only under
+oracle selection; on the frozen Protenix-v1 package it is ~10 percentage
+points (67.75% rank vs 77.77% oracle over 3,851 scored poses).
+"""
+
+from __future__ import annotations
+
+import statistics
+from collections import defaultdict
+from dataclasses import dataclass
+from typing import Callable, Mapping, Sequence
+
+from ..common import AdapterError
+from ..data import FrozenBundle
+
+GOOD_RMSD = 2.0
+
+SELECTIONS: Mapping[str, str] = {
+    "rank": "highest ranking_score",
+    "min_rmsd": "oracle: lowest RMSD pose",
+    "first": "first row in file order",
+}
+
+
+@dataclass(frozen=True)
+class PoseSummary:
+    poses: int
+    scored: int  # poses with a non-blank RMSD
+    success_rate: float  # percent, over scored poses only (missing counted as failures? no: scored-only)
+    missing: int
+    mean_rmsd: float | None
+
+
+def load_rows(
+    bundle: FrozenBundle,
+    csv_name: str,
+) -> Sequence[Mapping[str, str]]:
+    if csv_name not in bundle.files:
+        raise AdapterError(f"missing runs-n-poses CSV {csv_name!r} in bundle")
+    return bundle.csv_rows(csv_name)
+
+
+def _select(rows: Sequence[Mapping[str, str]], rule: str) -> Mapping[str, str]:
+    if rule == "rank":
+        return max(rows, key=lambda r: float(r["ranking_score"]))
+    if rule == "min_rmsd":
+        return min(rows, key=lambda r: float(r["rmsd"]))
+    if rule == "first":
+        return rows[0]
+    raise AdapterError(f"unknown selection rule {rule!r}")
+
+
+def summarize(
+    bundle: FrozenBundle,
+    csv_name: str,
+    rule: str = "rank",
+) -> PoseSummary:
+    rows = load_rows(bundle, csv_name)
+    poses: defaultdict[tuple, list[Mapping[str, str]]] = defaultdict(list)
+    for row in rows:
+        poses[(row["target"], row["ligand_instance_chain"])].append(row)
+    scored_rows = []
+    missing = 0
+    for group in poses.values():
+        valid = [r for r in group if r.get("rmsd", "") != ""]
+        if not valid:
+            missing += 1
+            continue
+        scored_rows.append(_select(valid, rule))
+    if not scored_rows:
+        return PoseSummary(len(poses), 0, 0.0, missing, None)
+    ok = sum(1 for r in scored_rows if float(r["rmsd"]) < GOOD_RMSD)
+    return PoseSummary(
+        poses=len(poses),
+        scored=len(scored_rows),
+        success_rate=100.0 * ok / len(scored_rows),
+        missing=missing,
+        mean_rmsd=statistics.mean(float(r["rmsd"]) for r in scored_rows),
+    )
+
+
+def summarize_selection_spread(
+    bundle: FrozenBundle,
+    csv_name: str,
+) -> dict:
+    """All three selection rules side by side — the sensitivity story."""
+    out: dict = {"rules": {}}
+    for rule in SELECTIONS:
+        s = summarize(bundle, csv_name, rule)
+        out["rules"][rule] = {
+            "description": SELECTIONS[rule],
+            "scored": s.scored,
+            "success_rate": s.success_rate,
+            "mean_rmsd": s.mean_rmsd,
+        }
+    rank_rate = out["rules"]["rank"]["success_rate"]
+    oracle_rate = out["rules"]["min_rmsd"]["success_rate"]
+    out["rank_to_oracle_gap"] = oracle_rate - rank_rate
+    return out

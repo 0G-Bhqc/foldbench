@@ -6,4 +6,4 @@ parameter; it rescores published prediction artifacts and attributes
 differences between conventions.
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"

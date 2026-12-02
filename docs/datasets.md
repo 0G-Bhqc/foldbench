@@ -70,8 +70,7 @@ Pinned tarball SHA-256: Ligand `d4b67d1b…72a54ff`, PXM-2024 `b37fe6b4…d0ce23
 Ab-Ag `a9180667…d4b57c`, PXM-2025 `83fc685b…352296`, PXM-2025-H2
 `242cfdf2…e886ac`, Legacy `a5672ef0…9d782f`; per-file hashes are in each
 package's manifest. Two further downloads are raw-only (no `*_results.csv`), so
-`foldbench pxm` does not apply: the external `foldbench` benchmark (per-sample
-raw + intersection tables) and `runs-n-poses` (per-pose CSVs).
+`foldbench pxm` does not apply; they have their own adapters below.
 
 ```bash
 # fetch a tar.gz, then:
@@ -122,6 +121,82 @@ Additional details:
 Unlike the affinity track's `1e-12` bit-level reproduction, this track's
 tolerance is `1e-3`: the reconciliation matches a convention against
 4-decimal published numbers, not a full-precision artifact.
+
+## foldbench-raw (external FoldBench benchmark package, frozen)
+
+The external [FoldBench](https://github.com/BEAM-Labs/FoldBench) package
+(Nature Communications 2025) as shipped by Protenix's benchmark page —
+`foldbench.tar.gz`, pinned `5a4ba54f…20a1e0b4` (2026-12-02). It contains
+`raw/<model>/*.csv` per-prediction metrics for 9 task families × 2 Protenix
+versions (5 seeds × 5 samples per interface) and **no summary rows**: the
+upstream leaderboard numbers come from the maintainers' own
+`task_score_summary.py`, which is not shipped in the package.
+
+`foldbench foldbench-raw <pkg-dir>` rescores every family under an explicit
+convention (see the adapter docstring): group by interface, drop blank-metric
+rows before best-row selection, best row = highest `ranking_score`
+(`--ranker best_max`/`best_min` as alternatives), success = DockQ ≥ 0.23
+(protein-DNA/RNA from the `*_dockqv2.csv` files) or, for protein-ligand,
+RMSD < 2.0 Å **and** LDDT-PLI > 0.8; monomers report mean LDDT.
+
+**This track reconciles against nothing.** Under its convention
+(missing predictions counted as failures) Protenix-v1 scores PP 75.27% /
+Ab-Ag 51.74% / Lig 62.90% — 7–13 pp above the upstream README row
+(68.18 / 34.13 / 50.70). The gap is attributed, not papered over: the
+upstream pipeline drops failed or missing predictions from the denominator
+(FoldBench issue #23, section 1) and NaN rows before best-row selection, and
+its README cohort ("targets released after 2023-01") is not reconstructable
+from the package, which carries no release dates. Deposit-date splits from
+RCSB (`artifacts/foldbench/m3-raw-layer-20261202/rcsb-*-deposit-dates.json`)
+do not close it either, so the remainder is the upstream target clustering /
+cohort, outside the package. foldbench reports its own numbers plus the
+delta — the M0 "attribute the difference" method applied to a raw layer.
+
+```bash
+# fetch foldbench.tar.gz, then:
+tar -xzf foldbench.tar.gz -C pkg && cd pkg/foldbench
+foldbench manifest . $(cd raw && find . -name '*.csv' | sed 's|^\./|raw/|')
+foldbench foldbench-raw . --model-dir Protenix-v1 --json out.json
+# --ranker rank (default) | best_max | best_min
+```
+
+## runs-n-poses (per-pose protein-ligand package, frozen)
+
+`runs-n-poses.tar.gz` from the same page, pinned `bc635679…9088bdb`
+(2026-12-02). One CSV per model (~108k rows; a pose is
+`(target, ligand_instance_chain)`, one row per pose per ligand instance),
+again with no published summaries.
+
+`foldbench runs-n-poses <pkg-dir> --csv Protenix-v1.csv` scores poses
+(RMSD < 2.0 Å) under three selection rules side by side:
+
+| Selection | Protenix-v1 | Protenix-v0.5.0 |
+|---|---|---|
+| `rank` (highest ranking_score) | 67.75% | 64.78% |
+| `min_rmsd` (oracle best pose) | 77.77% | 75.30% |
+| `first` (file order) | 66.63% | 64.29% |
+
+The ~10 pp rank-to-oracle gap is the point of this track: "a correct pose
+was sampled" and "the ranker put it first" are different claims, and only a
+raw per-pose layer can separate them.
+
+```bash
+tar -xzf runs-n-poses.tar.gz -C pkg && cd pkg/runs-n-poses
+foldbench manifest . Protenix-v1.csv Protenix-v0_5_0.csv
+foldbench runs-n-poses . --csv Protenix-v1.csv
+```
+
+## chai-1 (no results-level package; not adapter-able yet)
+
+Chai Discovery publishes model weights and exactly one evaluation asset,
+`chaiassets.com/chai-1/paper/assets/posebusters_predictions.zip` (pinned
+`a99f1812…f9fc`, 427 predicted PDB structures for the PoseBusters V2 set,
+ligands as ATOM records, B-factor column = confidence). There are no
+per-target score tables anywhere official (repo, HuggingFace, chaiassets),
+and third-party rescoring requires PoseBusters reference structures + RDKit —
+the same path as chai-lab#280 ("Reproducibility of benchmark evaluation",
+open). A structure-level Chai adapter is therefore deferred until either a
+PXMeter-style results package or an in-scope structure-scoring track exists.
 
 ## Adding a dataset / adapter
 
