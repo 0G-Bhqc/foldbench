@@ -135,3 +135,76 @@ def test_missing_file_raises(tmp_path):
     empty = FrozenBundle.open(tmp_path)
     with pytest.raises(ValueError, match="no FoldBench raw families"):
         fbr.summarize_model(empty, "Protenix-v1")
+
+
+# ---------- hardening: NaN/inf junk, blank ranking_score, tie determinism,
+# exact file matching ----------
+
+def _make_bundle(tmp_path, files):
+    for name, text in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    write_manifest(tmp_path, sorted(files))
+    return FrozenBundle.open(tmp_path)
+
+
+def test_nan_rows_are_treated_as_blank(tmp_path):
+    csv_text = "\n".join([
+        OST_HEADER,
+        ost_row("7abc-assembly1", "A", "B", 101, 0, 0.9, 0.10),
+        ost_row("7abc-assembly1", "A", "B", 102, 1, 0.8, "nan"),  # junk metric
+        ost_row("7def-assembly1", "A", "C", 101, 0, 0.7, 0.40),
+    ]) + "\n"
+    b = _make_bundle(tmp_path, {
+        "raw/Protenix-v1/interface_protein_protein_ost.csv": csv_text,
+    })
+    s = fbr.summarize_family(b, "interface_protein_protein", "Protenix-v1",
+                             count_missing_as_failure=False)
+    # the nan row is excluded; interface 1 still scored via the 0.10 row
+    assert s.scored == 2
+    assert s.success_rate == pytest.approx(50.0)
+
+
+def test_blank_ranking_score_raises(tmp_path):
+    csv_text = "\n".join([
+        OST_HEADER,
+        ost_row("7abc-assembly1", "A", "B", 101, 0, "", 0.40),
+    ]) + "\n"
+    b = _make_bundle(tmp_path, {
+        "raw/Protenix-v1/interface_protein_protein_ost.csv": csv_text,
+    })
+    with pytest.raises(ValueError, match="blank ranking_score"):
+        fbr.summarize_family(b, "interface_protein_protein", "Protenix-v1")
+
+
+def test_tie_broken_by_file_order_deterministically(tmp_path):
+    # two rows with identical ranking_score and different metrics: the
+    # earliest row must win under 'rank', regardless of dict ordering
+    csv_text = "\n".join([
+        OST_HEADER,
+        ost_row("7abc-assembly1", "A", "B", 101, 0, 0.9, 0.10),
+        ost_row("7abc-assembly1", "A", "B", 102, 1, 0.9, 0.40),
+    ]) + "\n"
+    b = _make_bundle(tmp_path, {
+        "raw/Protenix-v1/interface_protein_protein_ost.csv": csv_text,
+    })
+    s = fbr.summarize_family(b, "interface_protein_protein", "Protenix-v1",
+                             count_missing_as_failure=False)
+    assert s.mean_metric == pytest.approx(0.10)
+
+
+def test_exact_file_matching_no_prefix_confusion(tmp_path):
+    # interface_protein_dna_ost.csv present but the family reads dockqv2 —
+    # a stray *_ost.csv must not register the DNA family
+    csv_text = "\n".join([
+        OST_HEADER,
+        ost_row("7abc-assembly1", "A", "B", 101, 0, 0.9, 0.10),
+    ]) + "\n"
+    b = _make_bundle(tmp_path, {
+        "raw/Protenix-v1/interface_protein_dna_ost.csv": csv_text,
+    })
+    out = fbr.summarize_model(b, "Protenix-v1")
+    # the DNA family needs interface_protein_dna_dockqv2.csv: absent -> skipped
+    assert "interface_protein_dna" not in out["families"]
+    assert out["families"] == {}

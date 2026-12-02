@@ -4,7 +4,7 @@ build-backend = "flit_core.buildapi"
 
 [project]
 name = "foldbench"
-version = "0.3.0"
+version = "0.3.1"
 description = "A reproduction layer for structure-prediction scoring: frozen inputs, fixed code, explicit conventions."
 readme = "README.md"
 requires-python = ">=3.10"

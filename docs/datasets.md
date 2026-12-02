@@ -139,18 +139,22 @@ rows before best-row selection, best row = highest `ranking_score`
 (protein-DNA/RNA from the `*_dockqv2.csv` files) or, for protein-ligand,
 RMSD < 2.0 Å **and** LDDT-PLI > 0.8; monomers report mean LDDT.
 
-**This track reconciles against nothing.** Under its convention
-(missing predictions counted as failures) Protenix-v1 scores PP 75.27% /
-Ab-Ag 51.74% / Lig 62.90% — 7–13 pp above the upstream README row
-(68.18 / 34.13 / 50.70). The gap is attributed, not papered over: the
-upstream pipeline drops failed or missing predictions from the denominator
-(FoldBench issue #23, section 1) and NaN rows before best-row selection, and
-its README cohort ("targets released after 2023-01") is not reconstructable
-from the package, which carries no release dates. Deposit-date splits from
-RCSB (`artifacts/foldbench/m3-raw-layer-20261202/rcsb-*-deposit-dates.json`)
-do not close it either, so the remainder is the upstream target clustering /
-cohort, outside the package. foldbench reports its own numbers plus the
-delta — the M0 "attribute the difference" method applied to a raw layer.
+**This track reconciles against nothing.** Under the drop-missing convention
+(matching upstream's `dropna` semantics) Protenix-v1 scores PP 75.54% /
+Ab-Ag 53.29% / Lig 63.93% (interfaces = 278/167/549); counting interfaces
+with no scored prediction as failures gives 75.27 / 51.74 / 62.90. The
+upstream README row is 68.18 / 34.13 / 50.70, so the deltas are **+7.1 /
++17.6 / +12.2 pp — and they are not attributed**. What was tested and ruled
+out: the failed/missing-prediction denominator (issue #23 moves the upstream
+number *up*, the wrong direction), pdb-level aggregation, ranker choice
+(`rank`/`best_max`/`best_min`), threshold boundary variants, the
+`results/intersection_*` pair subsets, and seed/sample conventions. The
+README's "targets released after 2023-01" cohort cannot be reconstructed
+from the package (the CSVs carry no release dates), and deposit-date splits
+from RCSB do not close the gap — so the remainder sits in the upstream
+target set/clustering and evaluation run, outside the package. foldbench
+reports its own numbers plus the delta and names the unexplained residue;
+it does not claim reproduction.
 
 ```bash
 # fetch foldbench.tar.gz, then:

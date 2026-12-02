@@ -26,19 +26,23 @@ rank``, made explicit):
   protein-RNA use DockQ >= 0.23 (DNA/RNA from the ``*_dockqv2.csv`` files; the
   ``*_ost.csv`` DockQ columns for those two families are empty in the v1
   package); protein-ligand uses RMSD < 2.0 AND LDDT-PLI > 0.8; monomers report
-  mean LDDT (no pass/fail).
+  mean LDDT (no pass/fail) with ``success_rate=None`` — for monomers the
+  relevant denominator question is *coverage* (``scored``/``interfaces``),
+  not a missing-as-failure rate, so ``count_missing_as_failure`` does not
+  apply to them.
 - Averages are unweighted means over interfaces.
 
-Attribution note (2026-12-02): recomputing this convention over the frozen
-package yields SRs a few points above the upstream README leaderboard (e.g.
-Protenix-v1 protein-protein 75.54% vs 68.18% in the README).  The gap is not a
-numerical error on either side: the upstream pipeline (a) drops interfaces
-whose predictions failed or crashed from the denominator (their issue #23)
-while this adapter counts them as failures, and (b) the README's
-"released after 2023-01" cohort cannot be reconstructed from the package alone
-(the CSVs carry no release dates).  foldbench therefore reports its own
-explicit-convention numbers and the *delta* to the README, not a claim of
-reproduction.
+Attribution note (2026-12-02, corrected same day): under the drop-missing
+convention the frozen package yields Protenix-v1 PP 75.54% / Ab-Ag 53.29% /
+Lig 63.93% vs the upstream README's 68.18 / 34.13 / 50.70 — deltas of
++7.1 / +17.6 / +12.2 pp that remain **unattributed**. The
+failed/missing-prediction denominator (their issue #23) moves the upstream
+number up, the wrong direction to explain this gap, and pdb-level
+aggregation, ranker choice and threshold variants were all tested and ruled
+out; the README's "released after 2023-01" cohort is not reconstructable
+from the package (no release dates in the CSVs).  foldbench therefore
+reports its own explicit-convention numbers and the *delta*, and names what
+stays unexplained — not a claim of reproduction.
 """
 
 from __future__ import annotations
@@ -128,6 +132,20 @@ def load_family_rows(
     return bundle.csv_rows(name)
 
 
+def _parse_float(value: str, name: str) -> float:
+    """Parse a metric, rejecting blanks and non-finite junk with a clear error."""
+    text = value.strip() if value else ""
+    if not text:
+        raise AdapterError(f"empty numeric field {name!r}")
+    try:
+        number = float(text)
+    except ValueError:
+        raise AdapterError(f"non-numeric value {value!r} in field {name!r}") from None
+    if number != number or number in (float("inf"), float("-inf")):
+        raise AdapterError(f"non-finite value {value!r} in field {name!r}")
+    return number
+
+
 def _best_by(
     rows: Sequence[Mapping[str, str]],
     key: Callable[[Mapping[str, str]], tuple],
@@ -139,16 +157,34 @@ def _best_by(
         groups[key(row)].append(row)
     out = []
     for group_rows in groups.values():
-        scored = [r for r in group_rows if r.get(metric, "") != ""]
+        scored = [
+            r for r in group_rows
+            if r.get(metric, "") != "" and r.get(metric, "").strip().lower() not in ("nan", "inf", "-inf")
+        ]
         if not scored:
             out.append(None)  # interface with no scored prediction
             continue
         if ranker == "rank":
-            out.append(max(scored, key=lambda r: float(r["ranking_score"])))
+            if any(r.get("ranking_score", "").strip() == "" for r in scored):
+                raise AdapterError(
+                    "blank ranking_score in a scored row; cannot pick a best row"
+                )
+            # sort by (value, tiebreak key) so ties resolve deterministically
+            # by row order in the frozen file, independent of dict ordering
+            out.append(max(
+                enumerate(scored),
+                key=lambda pair: (float(pair[1]["ranking_score"]), -pair[0]),
+            )[1])
         elif ranker == "best_max":
-            out.append(max(scored, key=lambda r: float(r[metric])))
+            out.append(max(
+                enumerate(scored),
+                key=lambda pair: (float(pair[1][metric]), -pair[0]),
+            )[1])
         elif ranker == "best_min":
-            out.append(min(scored, key=lambda r: float(r[metric])))
+            out.append(min(
+                enumerate(scored),
+                key=lambda pair: (float(pair[1][metric]), pair[0]),
+            )[1])
         else:  # pragma: no cover - argparse restricts choices
             raise AdapterError(f"unknown ranker {ranker!r}")
     return out
@@ -182,18 +218,18 @@ def summarize_family(
     if family == "interface_protein_ligand":
         ok = sum(
             1 for r in scored
-            if float(r["rmsd"]) < GOOD_RMSD
+            if _parse_float(r["rmsd"], "rmsd") < GOOD_RMSD
             and r.get("lddt-pli", "") != ""
-            and float(r["lddt-pli"]) > LDDT_PLI_THRESHOLD
+            and _parse_float(r["lddt-pli"], "lddt-pli") > LDDT_PLI_THRESHOLD
         )
-        mean_metric = statistics.mean(float(r["rmsd"]) for r in scored)
+        mean_metric = statistics.mean(_parse_float(r["rmsd"], "rmsd") for r in scored)
     elif family in INTERFACE_FAMILIES:
-        ok = sum(1 for r in scored if float(r[metric]) >= DOCKQ_THRESHOLD)
-        mean_metric = statistics.mean(float(r[metric]) for r in scored)
+        ok = sum(1 for r in scored if _parse_float(r[metric], metric) >= DOCKQ_THRESHOLD)
+        mean_metric = statistics.mean(_parse_float(r[metric], metric) for r in scored)
     else:  # monomer: mean LDDT, no pass/fail
         ok = None
         success_rate = None
-        mean_metric = statistics.mean(float(r[metric]) for r in scored)
+        mean_metric = statistics.mean(_parse_float(r[metric], metric) for r in scored)
     if ok is not None:
         failures = len(scored) - ok + (missing if count_missing_as_failure else 0)
         success_rate = 100.0 * ok / (ok + failures) if (ok + failures) else None
@@ -221,10 +257,16 @@ def summarize_model(
         raise AdapterError(
             f"no FoldBench raw families found under {raw_dir}/{model_dir}/"
         )
-    present = [name for name in INTERFACE_FAMILIES
-               if any(f.split("/")[-1].startswith(f"{name}_") for f in model_files)]
-    present += [name for name in MONOMER_FAMILIES
-                if any(f.split("/")[-1].startswith(f"{name}_") for f in model_files)]
+    # exact file names, not prefix matches: interface_protein_dna must not
+    # also match interface_protein_dna_dockqv2, and every required file for
+    # a family must be present (or the family is skipped entirely).
+    def family_file_present(family: str) -> bool:
+        spec = spec_for(family)
+        wanted = f"{family}_{spec['suffix']}.csv"
+        return any(f.split("/")[-1] == wanted for f in model_files)
+
+    present = [name for name in INTERFACE_FAMILIES if family_file_present(name)]
+    present += [name for name in MONOMER_FAMILIES if family_file_present(name)]
     out: dict = {"families": {}}
     for family in sorted(present):
         summary = summarize_family(bundle, family, model_dir, ranker, raw_dir=raw_dir)

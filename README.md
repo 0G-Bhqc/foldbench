@@ -74,21 +74,25 @@ reference numbers are.
   geometric accuracy vs PoseBusters validity rank models almost independently
   (Kendall τ 0.41). Two further downloads are raw-only and not
   `pxm`-compatible.
-- **M3 (v0.3.0)**: raw-data layers for both raw-only packages —
+- **M3 (v0.3.0, corrected v0.3.1)**: raw-data layers for both raw-only packages —
   `artifacts/foldbench/m3-raw-layer-20261202/`. `foldbench foldbench-raw`
   rescores the external FoldBench benchmark's per-prediction CSVs (9 families,
   2 Protenix versions) under an explicit convention: no summary rows exist in
-  the package, and the independent numbers sit 7–13 pp above the upstream
-  README leaderboard because the upstream pipeline drops failed/missing
-  predictions from the denominator (their issue #23) and its "released after
-  2023-01" cohort is not reconstructable from the package — foldbench reports
-  the delta and the attribution, not a reproduction claim. `foldbench
-  runs-n-poses` summarizes per-pose protein-ligand metrics and exposes
-  pose-selection sensitivity: the rank-best headline trails the oracle
-  (min-RMSD) selection by ~10 pp on both packages. Chai: no published
-  results-level package exists (only 427 raw prediction PDBs for PoseBusters);
-  a structure-level adapter would need PoseBusters reference data + RDKit and
-  is tracked upstream in chai-lab#280 — deferred.
+  the package. Under the same drop-missing convention as the upstream
+  pipeline, the independent numbers still sit above the upstream README
+  leaderboard (Protenix-v1: PP +7.1, Ab-Ag +17.6, Ligand +12.2 pp) — the gap
+  is **not attributed**: the failed/missing-prediction denominator effect
+  (their issue #23) and pdb-level aggregation were both tested and cannot
+  explain it, and the README's "released after 2023-01" cohort is not
+  reconstructable from the package (no release dates in the CSVs). foldbench
+  reports the delta and states what remains unexplained, not a reproduction
+  claim. `foldbench runs-n-poses` summarizes per-pose protein-ligand metrics
+  and exposes pose-selection sensitivity: the rank-best headline trails the
+  in-package oracle (min-RMSD over published candidates) by ~10 pp on both
+  packages. Chai: no published results-level package exists (only 427 raw
+  prediction PDBs for PoseBusters); a structure-level adapter would need
+  PoseBusters reference data + RDKit and is tracked upstream in chai-lab#280
+  — deferred.
 - M2 note: Protenix has no affinity head (structure metrics only), so the
   original "Protenix affinity adapter" plan was replaced by this track.
 

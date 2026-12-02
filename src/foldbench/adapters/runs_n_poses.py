@@ -8,10 +8,15 @@ point of this track — how much the headline moves with the pose-selection
 rule, which the raw data makes directly measurable:
 
 - Pose = ``(target, ligand_instance_chain)``; one row per ligand instance.
-- Selection rules reported side by side: ``rank`` (highest ranking_score),
-  ``min_rmsd`` (oracle best pose), ``first`` (first row = a fixed-seed/
-  fixed-sample convention).
-- Pose success: RMSD < 2.0 Å.
+- Selection rules reported side by side: ``rank`` (highest ranking_score,
+  ties resolved deterministically by earliest file order), ``min_rmsd``
+  (in-package oracle: lowest RMSD among the *published candidate poses* —
+  a hindsight bound, not a deployable ranker), ``first`` (the first row
+  with a valid RMSD in file order — a file-serialization convention, not a
+  guaranteed fixed seed/sample).
+- Pose success: RMSD < 2.0 Å. Poses whose every row has a blank RMSD are
+  excluded from the denominator and counted in ``missing`` (reported, not
+  silently dropped).
 
 The rank-to-oracle gap quantifies how many "successes" exist only under
 oracle selection; on the frozen Protenix-v1 package it is ~10 percentage
@@ -40,8 +45,8 @@ SELECTIONS: Mapping[str, str] = {
 @dataclass(frozen=True)
 class PoseSummary:
     poses: int
-    scored: int  # poses with a non-blank RMSD
-    success_rate: float  # percent, over scored poses only (missing counted as failures? no: scored-only)
+    scored: int  # poses with at least one non-blank RMSD row
+    success_rate: float  # percent, over scored poses (missing poses excluded, reported separately)
     missing: int
     mean_rmsd: float | None
 
@@ -57,9 +62,16 @@ def load_rows(
 
 def _select(rows: Sequence[Mapping[str, str]], rule: str) -> Mapping[str, str]:
     if rule == "rank":
-        return max(rows, key=lambda r: float(r["ranking_score"]))
+        # deterministic tie-break: earliest row wins on equal ranking_score
+        return max(
+            enumerate(rows),
+            key=lambda pair: (float(pair[1]["ranking_score"]), -pair[0]),
+        )[1]
     if rule == "min_rmsd":
-        return min(rows, key=lambda r: float(r["rmsd"]))
+        return min(
+            enumerate(rows),
+            key=lambda pair: (float(pair[1]["rmsd"]), pair[0]),
+        )[1]
     if rule == "first":
         return rows[0]
     raise AdapterError(f"unknown selection rule {rule!r}")
@@ -77,14 +89,27 @@ def summarize(
     scored_rows = []
     missing = 0
     for group in poses.values():
-        valid = [r for r in group if r.get("rmsd", "") != ""]
+        valid = [
+            r for r in group
+            if r.get("rmsd", "") != ""
+            and r.get("rmsd", "").strip().lower() not in ("nan", "inf", "-inf")
+        ]
         if not valid:
             missing += 1
             continue
+        if rule == "rank" and any(
+            r.get("ranking_score", "").strip() == "" for r in valid
+        ):
+            raise AdapterError(
+                "blank ranking_score in a scored pose row; cannot pick a best pose"
+            )
         scored_rows.append(_select(valid, rule))
     if not scored_rows:
         return PoseSummary(len(poses), 0, 0.0, missing, None)
-    ok = sum(1 for r in scored_rows if float(r["rmsd"]) < GOOD_RMSD)
+    ok = sum(
+        1 for r in scored_rows
+        if float(r["rmsd"]) < GOOD_RMSD
+    )
     return PoseSummary(
         poses=len(poses),
         scored=len(scored_rows),

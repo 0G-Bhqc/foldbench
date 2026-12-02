@@ -80,3 +80,48 @@ def test_missing_csv_raises(tmp_path):
     empty = FrozenBundle.open(tmp_path)
     with pytest.raises(ValueError, match="missing runs-n-poses CSV"):
         rnp.summarize(empty, "Protenix-v1.csv")
+
+
+# ---------- hardening: NaN rows, blank ranking_score, tie determinism ----------
+
+def _make_bundle(tmp_path, text):
+    path = tmp_path / "Protenix-v1.csv"
+    path.write_text(text, encoding="utf-8")
+    write_manifest(tmp_path, ["Protenix-v1.csv"])
+    return FrozenBundle.open(tmp_path)
+
+
+def test_nan_rmsd_rows_excluded(tmp_path):
+    text = "\n".join([
+        HEADER,
+        pose_row(0, "t1", 101, 0, 0.9, "nan"),
+        pose_row(1, "t1", 101, 1, 0.8, 1.0),
+        pose_row(2, "t2", 101, 0, 0.9, 4.0),
+    ]) + "\n"
+    b = _make_bundle(tmp_path, text)
+    s = rnp.summarize(b, "Protenix-v1.csv", "rank")
+    # pose t1 still scored via the 1.0 row; nan row excluded
+    assert s.scored == 2
+    assert s.success_rate == pytest.approx(50.0)
+
+
+def test_blank_ranking_score_raises(tmp_path):
+    text = "\n".join([
+        HEADER,
+        pose_row(0, "t1", 101, 0, "", 1.0),
+    ]) + "\n"
+    b = _make_bundle(tmp_path, text)
+    with pytest.raises(ValueError, match="blank ranking_score"):
+        rnp.summarize(b, "Protenix-v1.csv", "rank")
+
+
+def test_rank_tie_earliest_row_wins(tmp_path):
+    text = "\n".join([
+        HEADER,
+        pose_row(0, "t1", 101, 0, 0.9, 3.0),
+        pose_row(1, "t1", 102, 0, 0.9, 1.0),
+    ]) + "\n"
+    b = _make_bundle(tmp_path, text)
+    s = rnp.summarize(b, "Protenix-v1.csv", "rank")
+    assert s.success_rate == pytest.approx(0.0)  # first row (3.0) wins the tie
+    assert s.mean_rmsd == pytest.approx(3.0)
