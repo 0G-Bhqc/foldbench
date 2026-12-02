@@ -1,0 +1,79 @@
+# foldbench
+
+**A reproduction layer for structure-prediction scoring.** Not a leaderboard.
+
+foldbench rescores frozen, SHA-256-pinned prediction artifacts under explicit,
+named conventions — and attributes differences between conventions instead of
+chasing a single headline number. Every emitted number traces back to frozen
+inputs, fixed code, and a declared aggregation rule.
+
+- **No models are run.** foldbench consumes published prediction outputs; it
+  never executes inference and never fits a parameter.
+- **Conventions are first-class.** `uniform` (target-equal-weight) and
+  `weighted` (compound-count) aggregations are reported side by side, plus
+  cohort sensitivity at a reference mix; pooled correlations are never
+  silently substituted.
+- **Optional chemistry.** Identity checks (stereochemistry-only vs. molecular
+  graph differences) use RDKit via the `chem` extra; everything else is
+  dependency-free CPython.
+
+## Install
+
+From a checkout (foldbench is not on PyPI yet):
+
+```bash
+pip install .            # core: metrics, adapters, CLI
+pip install '.[chem]'    # + RDKit identity checks
+pip install '.[test]'    # + pytest/numpy for the suite
+```
+
+## Usage
+
+```bash
+foldbench verify <bundle-dir>                 # hash-check and parse frozen inputs
+foldbench report <bundle-dir> \
+    --identity identity-audit.json \
+    --bootstrap \
+    --json report.json --html report.html     # rescore + stability + report
+foldbench pxm <pkg-dir> --track all --json report.json
+    # rescore PXMeter structure tracks: rmsd (default), dockq, lddt, or all
+foldbench manifest <dir> <file...>            # pin files with SHA-256
+```
+
+A *bundle* is a directory containing the frozen files plus a `manifest.json`
+listing each file's SHA-256 (generate with `foldbench manifest`). The
+`boltz-community636` adapter consumes the frozen CASP16 #636 community
+predictions; see `docs/datasets.md` for how to fetch them and what the
+reference numbers are.
+
+## Status
+
+- **M0 (done)**: independent re-audit of Boltz #636 —
+  `artifacts/foldbench/m0-636-20261130/`.
+- **M1 (v0.1.0)**: package with frozen-data loader, convention
+  matrix + bootstrap ranking stability, Boltz-2 adapter, JSON + HTML reports,
+  and a full-cohort regression test reproducing the M0 audit to `1e-12`.
+- **M2 (pre-research, v0.2.0)**: PXMeter structure track — `foldbench pxm`
+  rescores official packages and reconciles **8,712 published rows / 33,188
+  numbers** across six frozen PXMeter packages (Ligand, PXM-2024, Ab-Ag,
+  PXM-2025, PXM-2025-H2, Legacy) to `5e-05` —
+  `artifacts/foldbench/m2-pxm-recon-20261201/` and
+  `artifacts/foldbench/m2-multipkg-20261201/`. Covers RMSD (with all 17
+  PoseBusters per-check rates), DockQ and LDDT, 5–7 models, DNA/RNA/protein
+  eval types and antibody/peptide subsets. Row keys include `eval_dataset`,
+  `eval_type` and `subset`; PXM-Legacy mixes two datasets in one table and
+  would silently lose 54 rows without that dimension. The DockQ track exposes
+  two published success rates side by side; their gap is dataset-dependent.
+  A cross-package ranking-fragility analysis is at
+  `artifacts/foldbench/m2-ranking-fragility-20261201/`: the RMSD `best`-ranker
+  champion stays first under only 39% of other rankers on average, and
+  geometric accuracy vs PoseBusters validity rank models almost independently
+  (Kendall τ 0.41). Two further downloads are raw-only and not
+  `pxm`-compatible. Remaining: a Chai adapter and a raw-data layer for the two
+  raw-only packages.
+- M2 note: Protenix has no affinity head (structure metrics only), so the
+  original "Protenix affinity adapter" plan was replaced by this track.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
