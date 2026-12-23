@@ -5,3 +5,7 @@ __pycache__/
 .venv/
 dist/
 build/
+
+# docs/protein-report 本地资产与证据台账，不随仓提交
+docs/protein-report/local-frozen/
+docs/protein-report/.ri-evidence/

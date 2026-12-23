@@ -1,0 +1,5 @@
+pdb_id,interface_chain_id_1,interface_chain_id_2,interface_chain_type_1,interface_chain_type_2,seed,sample,ranking_score,dockq_score,irmsd,lrmsd,len_dockq,lddt,tm_score,gdt_ts,rmsd
+SYN1,AAA,BBB,protein,protein,101,0,0.9,0.10,0.5,0.6,10,0.7,0.8,0.9,1.0
+SYN1,AAA,BBB,protein,protein,102,1,0.8,0.40,0.5,0.6,10,0.7,0.8,0.9,1.0
+SYN2,AAA,CCC,protein,protein,101,0,0.7,0.30,0.5,0.6,10,0.7,0.8,0.9,1.0
+SYN3,AAA,DDD,protein,protein,101,0,0.9,,0.5,0.6,10,0.7,0.8,0.9,1.0

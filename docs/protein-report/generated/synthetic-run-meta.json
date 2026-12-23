@@ -1,0 +1,17 @@
+{
+  "synthetic": true,
+  "warning": "SYNTHETIC bundle only; not published benchmark data. No model was run and no biological structure metric was recomputed.",
+  "foldbench_version": "0.4.0",
+  "bundle_dir": "synthetic-bundle",
+  "input_sha256": {
+    "Protenix-v0_5_0.csv": "238163c851e8b2530bf36ac5fb11c876a512d1364901589fb9db6d5de5f8f6b7",
+    "Protenix-v1.csv": "49ca4e109c99b681f7ee8476c9c5b53457e3d387c27b097a33c876a9f75dd9ec",
+    "raw/Protenix-v1/interface_protein_protein_ost.csv": "0f3a4656b2f3926e6cd6807184855c8b1a63d2e66218513dd7b02b2fbdfbc70c"
+  },
+  "block_kinds": [
+    "selection",
+    "denominator",
+    "external",
+    "cross_model"
+  ]
+}

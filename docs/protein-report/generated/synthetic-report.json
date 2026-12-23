@@ -1,0 +1,110 @@
+{
+  "foldbench_version": "0.4.0",
+  "report_kind": "convention-comparison",
+  "blocks": [
+    {
+      "kind": "selection",
+      "note": "Same frozen units under different selection conventions. The spread is selection sensitivity, not a model ranking.",
+      "rates": {
+        "SYNTHETIC rank (highest ranking_score)": {
+          "successes": 2,
+          "denominator": 3,
+          "convention": "SYNTHETIC (fabricated, not real benchmark data) | model=Protenix-v1 | rule=rank | success=RMSD below 2.0 A | missing poses excluded",
+          "rate_percent": 66.6667,
+          "coverage": 3,
+          "units": 4
+        },
+        "SYNTHETIC in-package oracle (min RMSD)": {
+          "successes": 3,
+          "denominator": 3,
+          "convention": "SYNTHETIC (fabricated, not real benchmark data) | model=Protenix-v1 | rule=min_rmsd | success=RMSD below 2.0 A | missing poses excluded",
+          "rate_percent": 100.0,
+          "coverage": 3,
+          "units": 4
+        },
+        "SYNTHETIC first valid row in file order": {
+          "successes": 1,
+          "denominator": 3,
+          "convention": "SYNTHETIC (fabricated, not real benchmark data) | model=Protenix-v1 | rule=first | success=RMSD below 2.0 A | missing poses excluded",
+          "rate_percent": 33.3333,
+          "coverage": 3,
+          "units": 4
+        }
+      },
+      "spread_pp": 66.6667
+    },
+    {
+      "kind": "denominator",
+      "note": "Same selection convention, different handling of units with no valid metric. Coverage (units with at least one valid metric) is reported next to every rate.",
+      "rates": {
+        "SYNTHETIC missing units excluded (drop-missing)": {
+          "successes": 1,
+          "denominator": 2,
+          "convention": "SYNTHETIC (fabricated, not real benchmark data) | family=interface_protein_protein | model=Protenix-v1 | ranker=rank | success=DockQ at or above 0.23",
+          "rate_percent": 50.0,
+          "coverage": 2,
+          "units": 3
+        },
+        "SYNTHETIC missing units counted as failures": {
+          "successes": 1,
+          "denominator": 3,
+          "convention": "SYNTHETIC (fabricated, not real benchmark data) | family=interface_protein_protein | model=Protenix-v1 | ranker=rank | success=DockQ at or above 0.23",
+          "rate_percent": 33.3333,
+          "coverage": 2,
+          "units": 3
+        }
+      }
+    },
+    {
+      "kind": "external",
+      "note": "Numbers published outside the frozen package. The status says whether foldbench can check them: 'reconciled' = matched against a published artifact under a declared convention; 'partially_comparable' = same benchmark family, documented convention difference; 'not_comparable' = the upstream cohort or pipeline cannot be reconstructed from frozen inputs. These are never merged with foldbench's own rates into one ranking.",
+      "references": [
+        {
+          "source": "SYNTHETIC external summary A (fabricated; not a published score)",
+          "value": 70.0,
+          "unit": "percent",
+          "status": "reconciled",
+          "detail": "SYNTHETIC demo: a published artifact was matched number-by-number under a declared convention. Value is fabricated and is never merged with foldbench rates."
+        },
+        {
+          "source": "SYNTHETIC external summary B (fabricated; not a published score)",
+          "value": 72.5,
+          "unit": "percent",
+          "status": "partially_comparable",
+          "detail": "SYNTHETIC demo: same benchmark family but a convention difference is documented. Value is fabricated and is never merged."
+        },
+        {
+          "source": "SYNTHETIC external summary C (fabricated; not a published score)",
+          "value": 80.0,
+          "unit": "percent",
+          "status": "not_comparable",
+          "detail": "SYNTHETIC demo: upstream cohort or pipeline cannot be reconstructed from frozen inputs. Value is carried verbatim and never merged."
+        }
+      ]
+    },
+    {
+      "kind": "cross_model",
+      "note": "Rates computed only over the common unit key set; models are shown side by side without a winner. Units where a model has no valid metric are handled by that model's stated convention.",
+      "common_units": 3,
+      "unit": "poses",
+      "rates": {
+        "SYNTHETIC Protenix-v1": {
+          "successes": 1,
+          "denominator": 2,
+          "convention": "SYNTHETIC (fabricated, not real benchmark data) | common pose keys only | rule=rank | success=RMSD below 2.0 A",
+          "rate_percent": 50.0,
+          "coverage": 2,
+          "units": 3
+        },
+        "SYNTHETIC Protenix-v0.5.0": {
+          "successes": 1,
+          "denominator": 2,
+          "convention": "SYNTHETIC (fabricated, not real benchmark data) | common pose keys only | rule=rank | success=RMSD below 2.0 A",
+          "rate_percent": 50.0,
+          "coverage": 2,
+          "units": 3
+        }
+      }
+    }
+  ]
+}

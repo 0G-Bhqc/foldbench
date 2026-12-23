@@ -1,0 +1,20 @@
+{
+  "zero_denominator": {
+    "rate": null,
+    "rate_percent_present": false,
+    "html_renders_n_a": true
+  },
+  "unknown_comparability_status": {
+    "rejected": true,
+    "error": "unknown comparability status 'reproduced'; expected one of ('reconciled', 'partially_comparable', 'not_comparable')"
+  },
+  "duplicate_block_kinds": {
+    "rejected": true,
+    "error": "duplicate block kinds: ['selection', 'selection']"
+  },
+  "not_comparable": {
+    "kept_in_external_block": true,
+    "merged_into_rates": false,
+    "value_verbatim": 80.0
+  }
+}

@@ -1,0 +1,8 @@
+,target,method,seed,sample,ranking_score,prot_lig_chain_iptm_average_lddt_pli,prot_lig_chain_iptm_min_lddt_pli,prot_lig_chain_iptm_max_lddt_pli,lig_prot_chain_iptm_average_lddt_pli,lig_prot_chain_iptm_min_lddt_pli,lig_prot_chain_iptm_max_lddt_pli,lddt_pli,model_ligand_chain_lddt_pli,model_ligand_chain_ccd_code,model_ligand_smiles,ligand_ccd_code,prot_lig_chain_iptm_average_rmsd,prot_lig_chain_iptm_min_rmsd,prot_lig_chain_iptm_max_rmsd,lig_prot_chain_iptm_average_rmsd,lig_prot_chain_iptm_min_rmsd,lig_prot_chain_iptm_max_rmsd,rmsd,lddt_lp,bb_rmsd,model_ligand_chain_rmsd,ligand_instance_chain,ligand_is_proper
+0,SYNTHETIC-T1,protenix,101,0,0.5,0.9,0.9,0.9,0.9,0.9,0.9,0.95,0.95,B,CCO,B,0.9,0.9,0.9,0.9,0.9,0.9,3.0,0.95,0.3,0.8,1.H,True
+1,SYNTHETIC-T1,protenix,101,1,0.8,0.9,0.9,0.9,0.9,0.9,0.9,0.95,0.95,B,CCO,B,0.9,0.9,0.9,0.9,0.9,0.9,1.5,0.95,0.3,0.8,1.H,True
+2,SYNTHETIC-T1,protenix,102,0,0.7,0.9,0.9,0.9,0.9,0.9,0.9,0.95,0.95,B,CCO,B,0.9,0.9,0.9,0.9,0.9,0.9,0.9,0.95,0.3,0.8,1.H,True
+3,SYNTHETIC-T2,protenix,101,0,0.9,0.9,0.9,0.9,0.9,0.9,0.9,0.95,0.95,B,CCO,B,0.9,0.9,0.9,0.9,0.9,0.9,4.0,0.95,0.3,0.8,2.X,True
+4,SYNTHETIC-T2,protenix,102,0,0.6,0.9,0.9,0.9,0.9,0.9,0.9,0.95,0.95,B,CCO,B,0.9,0.9,0.9,0.9,0.9,0.9,1.0,0.95,0.3,0.8,2.X,True
+5,SYNTHETIC-T3,protenix,101,0,0.9,0.9,0.9,0.9,0.9,0.9,0.9,0.95,0.95,B,CCO,B,0.9,0.9,0.9,0.9,0.9,0.9,,0.95,0.3,0.8,3.Y,True
+6,SYNTHETIC-T4,protenix,101,0,0.9,0.9,0.9,0.9,0.9,0.9,0.9,0.95,0.95,B,CCO,B,0.9,0.9,0.9,0.9,0.9,0.9,0.5,0.95,0.3,0.8,4.Z,True
