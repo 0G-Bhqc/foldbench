@@ -1,5 +1,7 @@
 # foldbench
 
+[![tests](https://github.com/0G-Bhqc/foldbench/actions/workflows/tests.yml/badge.svg)](https://github.com/0G-Bhqc/foldbench/actions/workflows/tests.yml)
+
 **A reproduction layer for structure-prediction scoring.** Not a leaderboard.
 
 foldbench rescores frozen, SHA-256-pinned prediction artifacts under explicit,
@@ -106,8 +108,20 @@ reference numbers are.
   merged with foldbench's own rates. Cross-model comparisons run only over
   the common unit key set (stated size) and declare no winner. JSON +
   self-contained HTML; golden-fixture tests pin the no-winner invariants.
+- **Version trail** (`git log` + `pyproject.toml`): `0.2.0` (31d7cec) →
+  `0.3.0` (c91ae9f) → `0.3.1` (eb467e9) → `0.4.0` (0933460), carried
+  unchanged through the docs commit `6b764bb` and the CI commit `fdec48e`;
+  current `pyproject.toml` declares `version = "0.4.0"`.
 - M2 note: Protenix has no affinity head (structure metrics only), so the
   original "Protenix affinity adapter" plan was replaced by this track.
+
+Report/audit entry points: the offline protein-report deliverable — compare
+contract checks, family/target-queue audit and rerun commands — is documented in
+[`docs/protein-report/README.md`](docs/protein-report/README.md) (main report:
+[`comparability-report.md`](docs/protein-report/comparability-report.md)).
+CI (badge above) runs the pytest suite plus the offline protein-report checks on
+`ubuntu-latest` and `windows-latest` via
+[`.github/workflows/tests.yml`](.github/workflows/tests.yml).
 
 ## License
 
