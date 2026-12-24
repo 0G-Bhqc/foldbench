@@ -1,0 +1,4 @@
+# Frozen SHA-256 hashes in manifest.json are computed over LF line endings.
+* text=auto eol=lf
+*.csv text eol=lf
+*.json text eol=lf
