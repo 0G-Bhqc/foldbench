@@ -1,6 +1,11 @@
 # foldbench
 
 [![tests](https://github.com/0G-Bhqc/foldbench/actions/workflows/tests.yml/badge.svg)](https://github.com/0G-Bhqc/foldbench/actions/workflows/tests.yml)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-green.svg)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Code of conduct](https://img.shields.io/badge/Code%20of%20Conduct-Contributor%20Covenant-ff69b4.svg)](.github/CODE_OF_CONDUCT.md)
+[![Contributing](https://img.shields.io/badge/Contributing-Welcome-brightgreen.svg)](CONTRIBUTING.md)
+[![Security](https://img.shields.io/badge/Security-Policy-blue.svg)](SECURITY.md)
 
 **A reproduction layer for structure-prediction scoring.** Not a leaderboard.
 
@@ -122,6 +127,14 @@ contract checks, family/target-queue audit and rerun commands — is documented 
 CI (badge above) runs the pytest suite plus the offline protein-report checks on
 `ubuntu-latest` and `windows-latest` via
 [`.github/workflows/tests.yml`](.github/workflows/tests.yml).
+
+## Community and support
+
+- Bugs, feature proposals, and usage questions: [GitHub Issues](https://github.com/0G-Bhqc/foldbench/issues)
+- Development setup, test expectations, and PR structure: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Private vulnerability reports: [SECURITY.md](SECURITY.md)
+- Community behavior: [CODE_OF_CONDUCT.md](.github/CODE_OF_CONDUCT.md)
+- Use synthetic or explicitly redistributable fixtures in public reports.
 
 ## License
 
