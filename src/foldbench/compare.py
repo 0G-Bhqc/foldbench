@@ -23,7 +23,9 @@ always state that set's size; no winner is declared anywhere in the output.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from . import __version__
@@ -231,3 +233,120 @@ def render_html(report: Mapping[str, Any]) -> str:
             )
     parts.append("</body></html>")
     return "".join(parts)
+
+
+def run_compare(
+    bundle_dir: Path | str,
+    *,
+    manifest: str = "manifest.json",
+    rnp_csv: str | None = None,
+    rnp_csv2: str | None = None,
+    rnp_label1: str | None = None,
+    rnp_label2: str | None = None,
+    fbr_family: str | None = None,
+    fbr_model_dir: str = "Protenix-v1",
+    ext_readme: float | None = None,
+    json_out: Path | None = None,
+    html_out: Path | None = None,
+) -> int:
+    """Build the three-block convention-comparison report (no leaderboard)."""
+    from .adapters import foldbench_raw as fbr
+    from .adapters import runs_n_poses as rnp
+    from .data import FrozenBundle
+
+    blocks: list[dict] = []
+    bundle = FrozenBundle.open(bundle_dir, manifest=manifest)
+
+    if rnp_csv:
+        full = {
+            rule: rnp.summarize(bundle, rnp_csv, rule)
+            for rule in ("rank", "min_rmsd", "first")
+        }
+        rates = []
+        for rule, label in [
+            ("rank", "rank (highest ranking_score)"),
+            ("min_rmsd", "in-package oracle (min RMSD)"),
+            ("first", "first valid row in file order"),
+        ]:
+            s = full[rule]
+            rates.append({
+                "label": label,
+                "rate": Rate(
+                    rnp.summarize(bundle, rnp_csv, rule, successes=True),
+                    rnp.summarize(bundle, rnp_csv, rule, denominator=True),
+                    label, coverage=s.scored, units=s.poses,
+                ),
+            })
+        blocks.append(selection_block(rates))
+
+        if rnp_csv2:
+            common = rnp.pose_keys(bundle, rnp_csv) & rnp.pose_keys(bundle, rnp_csv2)
+            per_model = {}
+            for model, csv_name in [
+                (rnp_label1 or rnp_csv, rnp_csv),
+                (rnp_label2 or rnp_csv2, rnp_csv2),
+            ]:
+                s = rnp.summarize(bundle, csv_name, "rank", only_keys=common)
+                per_model[model] = Rate(
+                    rnp.summarize(bundle, csv_name, "rank", only_keys=common, successes=True),
+                    rnp.summarize(bundle, csv_name, "rank", only_keys=common, denominator=True),
+                    "rank over common pose set",
+                    coverage=s.scored, units=s.poses,
+                )
+            blocks.append(cross_model_block(list(per_model), per_model, len(common), "poses"))
+
+    if fbr_family:
+        rates = []
+        for keep, label in [
+            (False, "missing units excluded (upstream dropna semantics)"),
+            (True, "missing units counted as failures"),
+        ]:
+            succ = fbr.summarize_family(
+                bundle, fbr_family, fbr_model_dir,
+                count_missing_as_failure=keep, successes=True,
+            )
+            denom = fbr.summarize_family(
+                bundle, fbr_family, fbr_model_dir,
+                count_missing_as_failure=keep, denominator=True,
+            )
+            full = fbr.summarize_family(
+                bundle, fbr_family, fbr_model_dir, count_missing_as_failure=keep
+            )
+            rates.append({
+                "label": label,
+                "rate": Rate(succ, denom, label, coverage=full.scored, units=full.interfaces),
+            })
+        blocks.append(denominator_block(rates))
+
+    if ext_readme is not None:
+        entries = [{
+            "source": "FoldBench README leaderboard (Protenix row, "
+                      "'targets released after 2023-01')",
+            "value": ext_readme,
+            "unit": "percent",
+            "status": NOT_COMPARABLE,
+            "detail": "Upstream cohort definition, clustering denominator and "
+                      "evaluation-run version are not reconstructable from "
+                      "the frozen package; the foldbench-vs-README gap is "
+                      "unattributed (see docs/datasets.md).",
+        }]
+        blocks.append(external_block(entries))
+
+    if not blocks:
+        raise ValueError("nothing to compare: pass --rnp-csv and/or --fbr-family")
+
+    report = build_report(blocks)
+    text = json.dumps(report, indent=2, allow_nan=False)
+    if json_out:
+        Path(json_out).write_text(text, encoding="utf-8")
+        print(f"wrote {json_out}")
+    else:
+        print(text)
+    if html_out:
+        Path(html_out).write_text(render_html(report), encoding="utf-8")
+        print(f"wrote {html_out}")
+    print(
+        "blocks: " + ", ".join(b["kind"] for b in blocks)
+        + " — no winner is declared anywhere in this report"
+    )
+    return 0

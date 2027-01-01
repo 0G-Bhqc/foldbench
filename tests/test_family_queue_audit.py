@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Offline checks for the FoldBench family inventory and target-queue boundary.
 
-Standard-library ``unittest`` only; reads the checked-in extracted frozen
-packages under ``local-frozen/extracted/`` (read-only) and never writes outside
-a temporary directory:
+Standard-library ``unittest`` only; reads read-only local frozen packages
+under ``docs/protein-report/local-frozen/extracted/`` when present:
 
-    python -I -B -X utf8 projects/foldbench/docs/protein-report/test_family_queue_audit.py
+    python -I -B -X utf8 tests/test_family_queue_audit.py
 """
 
 from __future__ import annotations
@@ -16,20 +15,19 @@ import tempfile
 import unittest
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-FOLDBENCH_ROOT = HERE.parents[1]
-for _path in (str(FOLDBENCH_ROOT / "src"), str(HERE)):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(ROOT / "src"))
 
-import audit_families_and_queue as audit_mod  # noqa: E402
-from foldbench.adapters import foldbench_raw as fbr  # noqa: E402
-from foldbench.common import AdapterError  # noqa: E402
-from foldbench.data import FrozenBundle  # noqa: E402
+from foldbench import family_audit as audit_mod
+from foldbench.adapters import foldbench_raw as fbr
+from foldbench.common import AdapterError
+from foldbench.data import FrozenBundle
 
-EXTRACTED = HERE / "local-frozen" / "extracted"
-AUDIT_JSON = HERE / ".ri-evidence" / "family-queue-audit.json"
-AUDIT_NOTE = HERE / "family-and-target-queue-audit.md"
+REPORT_DIR = ROOT / "docs" / "protein-report"
+EXTRACTED = REPORT_DIR / "local-frozen" / "extracted"
+AUDIT_JSON = REPORT_DIR / ".ri-evidence" / "family-queue-audit.json"
+AUDIT_NOTE = REPORT_DIR / "family-and-target-queue-audit.md"
 
 EXPECTED_INTERFACE = [
     "interface_protein_protein",
@@ -68,9 +66,7 @@ class AdapterDeclarationTests(unittest.TestCase):
     def test_eight_adapter_families_declared(self):
         self.assertEqual(list(fbr.INTERFACE_FAMILIES), EXPECTED_INTERFACE)
         self.assertEqual(list(fbr.MONOMER_FAMILIES), EXPECTED_MONOMER)
-        self.assertEqual(
-            len(fbr.INTERFACE_FAMILIES) + len(fbr.MONOMER_FAMILIES), 8,
-        )
+        self.assertEqual(len(fbr.INTERFACE_FAMILIES) + len(fbr.MONOMER_FAMILIES), 8)
 
     def test_protein_peptide_is_not_a_registered_family(self):
         with self.assertRaisesRegex(AdapterError, "unknown family"):
@@ -116,10 +112,7 @@ class FrozenInventoryTests(unittest.TestCase):
             self.assertEqual(inv["registered_family_count"], 8, model)
             self.assertEqual(
                 inv["extra_unregistered_files"],
-                [
-                    "interface_protein_dna_ost.csv",
-                    "interface_protein_rna_ost.csv",
-                ],
+                ["interface_protein_dna_ost.csv", "interface_protein_rna_ost.csv"],
             )
         self.assertTrue(self.audit["frozen_package"]["cross_model_key_sets"])
 
@@ -176,9 +169,7 @@ class FrozenInventoryTests(unittest.TestCase):
         self.assertEqual(tasks["protein monomer"]["readme_count"], 330)
         self.assertEqual(tasks["protein monomer"]["paper_count"], 334)
         self.assertEqual(tasks["protein monomer"]["frozen_adapter_unique_keys"], 334)
-        self.assertEqual(
-            self.audit["frozen_package"]["protein_peptide_paths_in_package"], [],
-        )
+        self.assertEqual(self.audit["frozen_package"]["protein_peptide_paths_in_package"], [])
         summary = self.audit["reconstruction_summary"]
         self.assertEqual(summary["adapter_family_count"], 8)
         self.assertEqual(summary["upstream_task_type_count"], 9)
@@ -214,21 +205,14 @@ class FrozenInventoryTests(unittest.TestCase):
         )
         rnp = self.audit["runs_n_poses"]
         self.assertTrue(
-            all(v["overlap_pdb_prefix_with_foldbench_v1_ligand"] == 0
-                for v in rnp.values())
+            all(v["overlap_pdb_prefix_with_foldbench_v1_ligand"] == 0 for v in rnp.values())
         )
 
     def test_audit_script_output_is_deterministic(self):
-        import contextlib
-        import io
-
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "audit.json"
-            with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(audit_mod.main(["--out", str(out)]), 0)
-            self.assertEqual(
-                out.read_bytes(), AUDIT_JSON.read_bytes(),
-            )
+            audit_mod.write_audit_json(EXTRACTED, out)
+            self.assertEqual(out.read_bytes(), AUDIT_JSON.read_bytes())
 
 
 @unittest.skipUnless(EXTRACTED.is_dir(), "local-frozen absent")

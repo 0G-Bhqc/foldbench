@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from foldbench.chem import classify, identity_keys
-
 pytest.importorskip("rdkit")
+
+from foldbench.chem import classify, identity_keys
 
 
 def test_identical_structure_matches():

@@ -9,29 +9,27 @@
 | 文件 | 用途 |
 |---|---|
 | [`comparability-report.md`](comparability-report.md) | 主报告：compare 接口核查、仓内可用已发布结构摘要的来源/单位/分母/共同样本/排除原因/可比性、SYNTHETIC 小例说明、缺口与未验证项 |
-| `synthetic-bundle/` | **明确标记的 SYNTHETIC** 合成输入（非真实基准数据）：两个 runs-n-poses CSV + 一个 FoldBench raw 家族 CSV + `manifest.json`（SHA-256 由 `foldbench.data.write_manifest` 生成）+ `README.md` |
-| `offline_example.py` | 可复跑离线示例：通过现有 `foldbench.compare` API 与适配器从合成 bundle 生成四块报告，并执行零分母/未知状态/重复块/不可比较边界检查 |
-| `test_protein_report.py` | 22 项标准库 `unittest` 测试（兼容 pytest 收集），全部只用合成 bundle 或临时目录 |
-| `rerun_existing_compare_tests.py` | 在隔离 Python 下重跑既有 `tests/test_compare.py`（11 项金标准，不改测试文件） |
-| `generated/` | `offline_example.py` 的确定性输出：`synthetic-report.json`、`synthetic-report.html`、`synthetic-run-meta.json`、`edge-checks.json`（均声明 SYNTHETIC） |
+| `../../examples/synthetic-bundle/` | **明确标记的 SYNTHETIC** 合成输入（非真实基准数据）：两个 runs-n-poses CSV + 一个 FoldBench raw 家族 CSV + `manifest.json`（SHA-256 由 `foldbench.data.write_manifest` 生成）+ `README.md` |
+| `../../examples/synthetic_compare.py` | 可复跑离线示例：通过现有 `foldbench.compare` API 与适配器从合成 bundle 生成四块报告（默认输出到临时目录，支持 `--out-dir <dir>`） |
+| `../../tests/test_protein_report.py` | 标准库 `unittest` 测试（兼容 pytest 收集），全部只用合成 bundle 或临时目录 |
 | `.ri-evidence/` | 本交付目录自己的证据台账 `evidence.jsonl` 与对应运行日志（不触碰根 `.ri-evidence/`） |
 | `local-frozen/` | **2026-12-21 按用户要求追加**：官方 Protenix v1 的 8 个真实冻结包（`packages/*.tar.gz`）、解压目录（`extracted/`，含 32 个 `*_results.csv`/`*_details.csv` 及 `foldbench`/`runs-n-poses` raw CSV，各包内已生成 `manifest.json`）、`manifest.json`（全量 SHA-256）、`README.md`、`run_reconciliation.py` / `verify_summaries.py` 与 `reconciliation/` 对账输出；tarball 前缀 8/8 吻合，**重算对账 67/67 项通过** |
 | [`family-and-target-queue-audit.md`](family-and-target-queue-audit.md) | **2026-12-22 追加**：核对 8 个适配器家族 vs 上游 9 个任务（缺失的 Protein–Peptide 51 界面）、DNA `_dockqv2` 319 vs `_ost` 330 键、target queue 可重建/不可重建边界 |
-| `audit_families_and_queue.py` / `test_family_queue_audit.py` | 家族与队列边界的只读审计脚本（写 `.ri-evidence/family-queue-audit.json`）及 13 项标准库校验测试 |
+| `../../src/foldbench/family_audit.py` / `../../tests/test_family_queue_audit.py` | 家族与队列边界的只读审计模块及 13 项标准库校验测试 |
 
 ## 复跑命令
 
 以下命令使用 `python -I -B`（隔离模式、不写字节码），不写测试缓存（pytest 加 `-p no:cacheprovider`），不安装任何依赖、不联网、不运行模型：
 
 ```powershell
-# 1) 离线示例（仅标准库 + 仓内 foldbench src；重写 generated/ 为相同字节）
-python -I -B projects/foldbench/docs/protein-report/offline_example.py
+# 1) 离线示例（默认写入临时目录；传 --out-dir <dir> 可持久化输出）
+python -I -B projects/foldbench/examples/synthetic_compare.py
 
-# 2) 新增 22 项离线测试（仅标准库 unittest）
-python -I -B projects/foldbench/docs/protein-report/test_protein_report.py
+# 2) 新增离线测试（仅标准库 unittest）
+python -I -B projects/foldbench/tests/test_protein_report.py
 
-# 3) 既有 11 项 compare 金标准测试（需解释器已有 pytest；不修改测试）
-python -I -B projects/foldbench/docs/protein-report/rerun_existing_compare_tests.py
+# 3) 既有 11 项 compare 金标准测试（需解释器已有 pytest）
+python -I -B -m pytest -q -p no:cacheprovider projects/foldbench/tests/test_compare.py
 
 # 4) 在 local-frozen 真实冻结包上重跑 foldbench 重算对账（需已有 local-frozen/extracted 与各包 manifest）
 python -I -B projects/foldbench/docs/protein-report/local-frozen/run_reconciliation.py
@@ -39,22 +37,11 @@ python -I -B projects/foldbench/docs/protein-report/local-frozen/run_reconciliat
 # 5) 核对对账结果与文档摘要（67 项检查；输出 verification-summary.json）
 python -I -B projects/foldbench/docs/protein-report/local-frozen/verify_summaries.py
 
-# 6) 家族与 target queue 边界审计（只读 local-frozen；写 .ri-evidence/family-queue-audit.json）
-python -I -B projects/foldbench/docs/protein-report/audit_families_and_queue.py
-
-# 7) 新增 13 项家族/队列校验测试（只读冻结包 + 临时目录）
-python -I -B projects/foldbench/docs/protein-report/test_family_queue_audit.py
+# 6) 家族/队列校验测试（只读冻结包 + 临时目录）
+python -I -B projects/foldbench/tests/test_family_queue_audit.py
 ```
 
-可选临时输出目录：`offline_example.py --out-dir <dir>`（测试内部即用临时目录验证两次运行逐字节一致）。
-
-解释器说明：步骤 1、2 只依赖 Python 标准库，任意 Python 3.13（如 PATH 上的 `python`，3.13.15，
-无 pytest）与带 pytest 的 Anaconda 解释器（3.13.9，含 pytest 8.4.2）均已验证通过；步骤 3
-需要解释器内已安装 pytest，PATH 的 `python` 不具备该模块，请改用带 pytest 的解释器执行同一脚本
-（本次日志由 Anaconda 解释器生成）。依赖 `generated/` 的新增测试有两项
-（`test_manifest_hashes_are_verified_by_frozen_bundle` 读取 `synthetic-run-meta.json`，
-`test_committed_generated_artifacts_match_fresh_run` 校验 4 个产物与重跑逐字节一致），
-因此请保留本目录的 `generated/`。
+可选输出目录：`examples/synthetic_compare.py --out-dir <dir>`（测试内部即用临时目录验证两次运行逐字节一致）。
 
 ## 本次实际结果
 

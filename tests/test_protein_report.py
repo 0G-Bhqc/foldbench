@@ -1,15 +1,9 @@
 #!/usr/bin/env python3
-"""Offline tests for the foldbench structure-report audit (task D).
+"""Offline tests for the foldbench convention-comparison report.
 
-Standard-library ``unittest`` only, so they run with an isolated interpreter and
-no third-party dependency:
+Standard-library ``unittest`` only; runnable directly or via pytest:
 
-    python -I -B projects/foldbench/docs/protein-report/test_protein_report.py
-
-They are also collected by pytest (``unittest.TestCase`` classes).  Every test
-uses either the clearly marked SYNTHETIC bundle shipped next to this file or a
-temporary directory; nothing writes to the frozen packages, the existing
-golden fixtures, or the source tree.
+    python -I -B -X utf8 tests/test_protein_report.py
 """
 
 from __future__ import annotations
@@ -23,19 +17,17 @@ import tempfile
 import unittest
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-FOLDBENCH_ROOT = HERE.parents[1]  # docs/protein-report -> docs -> foldbench
-SRC = FOLDBENCH_ROOT / "src"
-for _path in (str(SRC), str(HERE)):
+ROOT = Path(__file__).resolve().parent.parent
+for _path in (str(ROOT / "src"), str(ROOT / "examples")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import offline_example as ex  # noqa: E402
-from foldbench.adapters import foldbench_raw as fbr  # noqa: E402
-from foldbench.adapters import runs_n_poses as rnp  # noqa: E402
-from foldbench.cli import main as cli_main  # noqa: E402
-from foldbench.common import AdapterError  # noqa: E402
-from foldbench.compare import (  # noqa: E402
+import synthetic_compare as ex
+from foldbench.adapters import foldbench_raw as fbr
+from foldbench.adapters import runs_n_poses as rnp
+from foldbench.cli import main as cli_main
+from foldbench.common import AdapterError
+from foldbench.compare import (
     NOT_COMPARABLE,
     PARTIALLY_COMPARABLE,
     RECONCILED,
@@ -48,15 +40,9 @@ from foldbench.compare import (  # noqa: E402
     render_html,
     selection_block,
 )
-from foldbench.data import (  # noqa: E402
-    FrozenBundle,
-    HashMismatchError,
-    write_manifest,
-)
+from foldbench.data import FrozenBundle, HashMismatchError, write_manifest
 
-BUNDLE = ex.BUNDLE_DIR
-SEL = "SYNTHETIC selection probe"
-DEN = "SYNTHETIC denominator probe"
+BUNDLE = ROOT / "examples" / "synthetic-bundle"
 
 
 def _silent_cli(argv: list[str]) -> tuple[int, str, str]:
@@ -97,10 +83,6 @@ class ZeroDenominatorTests(unittest.TestCase):
         self.assertNotIn("0.00%", html)
 
     def test_all_blank_synthetic_poses_yield_undefined_rate_end_to_end(self):
-        # A synthetic CSV whose only pose has blank RMSD: the adapter reports
-        # scored=0, and the compare layer must keep the rate undefined rather
-        # than serialise a 0.00% number (the adapter's own 0.0 sentinel must not
-        # leak through Rate).
         header = (
             ",target,method,seed,sample,ranking_score,prot_lig_chain_iptm_average_lddt_pli,"
             "prot_lig_chain_iptm_min_lddt_pli,prot_lig_chain_iptm_max_lddt_pli,"
@@ -258,7 +240,9 @@ class SyntheticReportTests(unittest.TestCase):
                 "raw/Protenix-v1/interface_protein_protein_ost.csv",
             ],
         )
-        meta = json.loads((HERE / "generated" / "synthetic-run-meta.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = ex.render_outputs(self.report, Path(tmp), BUNDLE)
+            meta = json.loads(paths["run_meta"].read_text(encoding="utf-8"))
         self.assertTrue(meta["synthetic"])
         self.assertEqual(meta["input_sha256"], dict(sorted(bundle.files.items())))
 
@@ -325,7 +309,7 @@ class SyntheticReportTests(unittest.TestCase):
         self.assertEqual(len(common), 3)
         self.assertNotIn(("SYNTHETIC-T4", "4.Z"), common)
         full = rnp.summarize(bundle, "Protenix-v1.csv", "rank")
-        self.assertEqual(full.scored, 3)  # T4 counted outside the common set
+        self.assertEqual(full.scored, 3)
         restricted = rnp.summarize(
             bundle, "Protenix-v1.csv", "rank", only_keys=common,
         )
@@ -358,34 +342,19 @@ class SyntheticReportTests(unittest.TestCase):
         self.assertNotIn("winner", html)
         self.assertNotIn("<th>rank</th>", html)
 
-    def test_offline_example_outputs_are_byte_identical_across_runs(self):
+    def test_synthetic_compare_outputs_are_byte_identical_across_runs(self):
         with tempfile.TemporaryDirectory() as tmp:
             a, b = Path(tmp) / "a", Path(tmp) / "b"
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(ex.main(["--out-dir", str(a)]), 0)
                 self.assertEqual(ex.main(["--out-dir", str(b)]), 0)
-            names = [
-                "synthetic-report.json", "synthetic-report.html",
-                "synthetic-run-meta.json", "edge-checks.json",
-            ]
-            for name in names:
+            for name in (
+                "synthetic-report.json",
+                "synthetic-report.html",
+                "synthetic-run-meta.json",
+            ):
                 self.assertEqual(
                     (a / name).read_bytes(), (b / name).read_bytes(), name,
-                )
-
-    def test_committed_generated_artifacts_match_fresh_run(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            fresh = Path(tmp) / "fresh"
-            with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(ex.main(["--out-dir", str(fresh)]), 0)
-            generated = HERE / "generated"
-            for name in (
-                "synthetic-report.json", "synthetic-report.html",
-                "synthetic-run-meta.json", "edge-checks.json",
-            ):
-                self.assertTrue((generated / name).is_file(), name)
-                self.assertEqual(
-                    (generated / name).read_bytes(), (fresh / name).read_bytes(), name,
                 )
 
 

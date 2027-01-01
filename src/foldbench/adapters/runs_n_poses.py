@@ -25,10 +25,14 @@ points (67.75% rank vs 77.77% oracle over 3,851 scored poses).
 
 from __future__ import annotations
 
+import json
 import statistics
 from collections import defaultdict
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable, Mapping, Sequence
+
+from .. import __version__
 
 from ..common import AdapterError
 from ..data import FrozenBundle
@@ -166,3 +170,37 @@ def summarize_selection_spread(
     oracle_rate = out["rules"]["min_rmsd"]["success_rate"]
     out["rank_to_oracle_gap"] = oracle_rate - rank_rate
     return out
+
+
+def run_runs_n_poses(
+    bundle_dir: Path | str,
+    *,
+    manifest: str = "manifest.json",
+    csv_name: str = "Protenix-v1.csv",
+    json_out: Path | None = None,
+) -> int:
+    """Summarize per-pose runs-n-poses metrics with selection sensitivity."""
+    bundle = FrozenBundle.open(bundle_dir, manifest=manifest)
+    spread = summarize_selection_spread(bundle, csv_name)
+    payload: dict = {
+        "foldbench_version": __version__,
+        "adapter": "runs-n-poses",
+        "csv": csv_name,
+        "bundle": dict(sorted(bundle.files.items())),
+        "selection_spread": spread,
+    }
+    text = json.dumps(payload, indent=2, allow_nan=False)
+    if json_out:
+        Path(json_out).write_text(text, encoding="utf-8")
+        print(f"wrote {json_out}")
+    else:
+        print(text)
+    r = spread["rules"]
+    print(
+        f"pose SR: rank={r['rank']['success_rate']:.2f}% "
+        f"oracle(min_rmsd)={r['min_rmsd']['success_rate']:.2f}% "
+        f"first={r['first']['success_rate']:.2f}% "
+        f"(n={r['rank']['scored']}); rank-to-oracle gap "
+        f"{spread['rank_to_oracle_gap']:.2f} pp"
+    )
+    return 0

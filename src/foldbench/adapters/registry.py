@@ -33,6 +33,13 @@ def get(name: str) -> Callable[[FrozenBundle], Sequence[Record]]:
         raise KeyError(f"unknown adapter {name!r}; available: {known}") from None
 
 
+def reference_mix(name: str) -> dict[str, int] | None:
+    """Optional fixed target-weight mix for an adapter's sensitivity report."""
+    if boltz is not None and name == "boltz-community636":
+        return dict(boltz.REFERENCE_MIX)
+    return None
+
+
 def models(bundle: FrozenBundle, details: str = "RMSD_details.csv") -> list[str]:
     """Models present in a PXMeter structure bundle (sorted)."""
     return sorted({row["name"] for row in bundle.csv_rows(details)})

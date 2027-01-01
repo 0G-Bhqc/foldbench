@@ -19,6 +19,8 @@ from ..data import FrozenBundle
 # Upstream Boltz-2 affinity_mw_correction coefficients (fit on the model's own
 # calibration set); frozen here so the adapter cannot drift with the repo.
 MW_CORRECTION = (1.03525938, -0.59992683, 0.3, 2.83288489)
+# Target counts of the original full cohort (17 + 123) for weighted sensitivity.
+REFERENCE_MIX = {"L1000": 17, "L3000": 123}
 
 
 def mw_correct(raw: float, mass: float) -> float:

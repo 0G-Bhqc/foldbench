@@ -48,10 +48,14 @@ stays unexplained — not a claim of reproduction.
 from __future__ import annotations
 
 import csv
+import json
 import statistics
 from collections import defaultdict
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable, Mapping, Sequence
+
+from .. import __version__
 
 from ..common import AdapterError, parse_finite
 from ..data import FrozenBundle
@@ -312,3 +316,37 @@ def summarize_model(
             "metric": spec_for(family)["metric"],
         }
     return out
+
+
+def run_foldbench_raw(
+    bundle_dir: Path | str,
+    *,
+    manifest: str = "manifest.json",
+    model_dir: str = "Protenix-v1",
+    ranker: str = "rank",
+    json_out: Path | None = None,
+) -> int:
+    """Rescore the external FoldBench raw per-prediction CSVs."""
+    bundle = FrozenBundle.open(bundle_dir, manifest=manifest)
+    payload: dict = {
+        "foldbench_version": __version__,
+        "adapter": "foldbench-raw",
+        "model_dir": model_dir,
+        "ranker": ranker,
+        "bundle": dict(sorted(bundle.files.items())),
+        "summary": summarize_model(bundle, model_dir, ranker),
+    }
+    text = json.dumps(payload, indent=2, allow_nan=False)
+    if json_out:
+        Path(json_out).write_text(text, encoding="utf-8")
+        print(f"wrote {json_out}")
+    else:
+        print(text)
+    parts = []
+    for name, row in payload["summary"]["families"].items():
+        if row["success_rate"] is not None:
+            parts.append(f"{name}={row['success_rate']:.2f}% ({row['scored']}/{row['interfaces']})")
+        else:
+            parts.append(f"{name}: mean {row['metric']}={row['mean_metric']:.4f} (n={row['interfaces']})")
+    print("; ".join(parts))
+    return 0

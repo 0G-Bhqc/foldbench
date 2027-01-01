@@ -2,6 +2,6 @@
 
 from __future__ import annotations
 
-from .registry import REGISTRY, get
+from .registry import REGISTRY, get, reference_mix
 
-__all__ = ["REGISTRY", "get"]
+__all__ = ["REGISTRY", "get", "reference_mix"]
